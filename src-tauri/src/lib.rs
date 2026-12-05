@@ -1,0 +1,58 @@
+mod commands;
+pub mod engine;
+
+use engine::render::Renderer;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tauri::Manager;
+
+/// The bundled PDFium library: next to the app when packaged, in the source tree in dev.
+fn pdfium_dir(app: &tauri::App) -> PathBuf {
+    let bundled = app.path().resource_dir().map(|d| d.join("resources/pdfium")).unwrap_or_default();
+    if cfg!(debug_assertions) && !bundled.exists() {
+        return PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/pdfium"));
+    }
+    bundled
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let renderer: commands::SharedRenderer = Arc::new(Renderer::new(&pdfium_dir(app))?);
+            app.manage(renderer);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::pdf_info,
+            commands::render_thumb,
+            commands::assemble,
+            commands::split,
+            commands::images_to_pdf,
+            commands::image_thumb,
+            commands::pdf_to_images,
+            commands::convert_images_batch,
+            commands::protect_batch,
+            commands::unlock_batch,
+            commands::compress_batch,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use qpdf::QPdfObjectLike;
+
+    #[test]
+    fn qpdf_links_and_counts_pages() {
+        let pdf = qpdf::QPdf::empty();
+        let page = pdf
+            .parse_object("<< /Type /Page /MediaBox [0 0 100 100] >>")
+            .unwrap();
+        pdf.add_page(&page.into_indirect(), false).unwrap();
+        assert_eq!(pdf.get_num_pages().unwrap(), 1);
+    }
+}

@@ -1,0 +1,100 @@
+<script lang="ts">
+  import { getVersion } from "@tauri-apps/api/app";
+  import type { Component } from "svelte";
+  import PasswordDialog from "./lib/PasswordDialog.svelte";
+  import ToolIcon from "./lib/ToolIcon.svelte";
+  import Compress from "./tools/Compress.svelte";
+  import ConvertImages from "./tools/ConvertImages.svelte";
+  import ImagesToPdf from "./tools/ImagesToPdf.svelte";
+  import Organize from "./tools/Organize.svelte";
+  import PdfToImages from "./tools/PdfToImages.svelte";
+  import Protect from "./tools/Protect.svelte";
+  import Split from "./tools/Split.svelte";
+
+  type Tool = { id: string; name: string; blurb: string; component: Component };
+  const tools: Tool[] = [
+    { id: "organize", name: "Organize", blurb: "Merge files, reorder, rotate, delete or pull out pages.", component: Organize },
+    { id: "split", name: "Split", blurb: "Cut one PDF into several files.", component: Split },
+    { id: "compress", name: "Compress", blurb: "Make PDFs smaller by shrinking their photos.", component: Compress },
+    { id: "protect", name: "Protect", blurb: "Add a password, or remove one you know.", component: Protect },
+    { id: "images-to-pdf", name: "Images to PDF", blurb: "Put photos or scans into one PDF.", component: ImagesToPdf },
+    { id: "pdf-to-images", name: "PDF to images", blurb: "Save pages as PNG or JPEG pictures.", component: PdfToImages },
+    { id: "convert-images", name: "Convert images", blurb: "Change format or size of many images at once.", component: ConvertImages },
+  ];
+
+  let current = $state<string | null>(null);
+  const tool = $derived(tools.find((t) => t.id === current));
+</script>
+
+{#if tool}
+  <header class="bar">
+    <button class="quiet" onclick={() => (current = null)}>‹ All tools</button>
+    <h1>{tool.name}</h1>
+  </header>
+  <tool.component />
+{:else}
+  <main class="home">
+    <h1>Feuillet</h1>
+    <p class="soft">Work on PDFs and images. Nothing leaves this computer.</p>
+    <ul>
+      {#each tools as t (t.id)}
+        <li>
+          <button class="card" onclick={() => (current = t.id)}>
+            <ToolIcon id={t.id} />
+            <strong>{t.name}</strong>
+            <span class="soft">{t.blurb}</span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+    <footer class="soft">
+      Feuillet {#await getVersion() then version}{version}{/await}. It never connects to the internet: your files stay on
+      this computer.
+    </footer>
+  </main>
+{/if}
+
+<PasswordDialog />
+
+<style>
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--sheet);
+  }
+  .bar h1 { font-size: 17px; }
+
+  .home { padding: 40px 48px; overflow: auto; flex: 1; }
+  .home h1 { font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; }
+  .home > p { margin-top: 6px; font-size: 17px; }
+  ul {
+    list-style: none;
+    padding: 0;
+    margin: 32px 0 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 20px;
+  }
+  /* Each tool is a sheet lying on the desk. */
+  .card {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    gap: 6px;
+    justify-items: start;
+    align-content: start;
+    text-align: left;
+    padding: 18px;
+    border: 0;
+    border-radius: 2px;
+    background: var(--sheet);
+    box-shadow: var(--lift);
+    transition: transform 0.12s ease;
+  }
+  footer { margin-top: 40px; font-size: 13px; }
+  .card:hover { transform: translateY(-2px) rotate(-0.4deg); }
+  .card strong { font-size: 17px; margin-top: 6px; }
+</style>

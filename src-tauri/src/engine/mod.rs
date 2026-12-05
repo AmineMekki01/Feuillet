@@ -1,0 +1,12 @@
+//! File work. Nothing in here knows about Tauri.
+pub mod assemble;
+pub mod error;
+pub mod images;
+pub mod output;
+pub mod protect;
+pub mod batch;
+pub mod compress;
+pub mod render;
+pub mod source;
+#[cfg(test)]
+pub mod testutil;

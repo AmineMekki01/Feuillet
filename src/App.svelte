@@ -1,28 +1,79 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
-  import { open } from "@tauri-apps/plugin-dialog";
+  import type { Component } from "svelte";
+  import PasswordDialog from "./lib/PasswordDialog.svelte";
+  import ToolIcon from "./lib/ToolIcon.svelte";
 
-  let message = $state("");
-  let thumb = $state("");
+  type Tool = { id: string; name: string; blurb: string; component: Component };
+  const tools: Tool[] = [];
 
-  async function choose() {
-    const path = await open({ filters: [{ name: "PDF", extensions: ["pdf"] }] });
-    if (!path) return;
-    try {
-      const source = { path };
-      const info = await invoke<{ pages: unknown[] }>("pdf_info", { source });
-      message = `${info.pages.length} pages`;
-      const bytes = await invoke<ArrayBuffer>("render_thumb", { source, page: 0, width: 300 });
-      thumb = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
-    } catch (e) {
-      message = JSON.stringify(e);
-    }
-  }
+  let current = $state<string | null>(null);
+  const tool = $derived(tools.find((t) => t.id === current));
 </script>
 
-<main>
-  <h1>Feuillet</h1>
-  <button onclick={choose}>Choose PDF</button>
-  <p>{message}</p>
-  {#if thumb}<img src={thumb} alt="First page" />{/if}
-</main>
+{#if tool}
+  <header class="bar">
+    <button class="quiet" onclick={() => (current = null)}>‹ All tools</button>
+    <h1>{tool.name}</h1>
+  </header>
+  <tool.component />
+{:else}
+  <main class="home">
+    <h1>Feuillet</h1>
+    <p class="soft">Work on PDFs and images. Nothing leaves this computer.</p>
+    <ul>
+      {#each tools as t (t.id)}
+        <li>
+          <button class="card" onclick={() => (current = t.id)}>
+            <ToolIcon id={t.id} />
+            <strong>{t.name}</strong>
+            <span class="soft">{t.blurb}</span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  </main>
+{/if}
+
+<PasswordDialog />
+
+<style>
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--sheet);
+  }
+  .bar h1 { font-size: 17px; }
+
+  .home { padding: 40px 48px; overflow: auto; flex: 1; }
+  .home h1 { font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; }
+  .home > p { margin-top: 6px; font-size: 17px; }
+  ul {
+    list-style: none;
+    padding: 0;
+    margin: 32px 0 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 20px;
+  }
+  /* Each tool is a sheet lying on the desk. */
+  .card {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    gap: 6px;
+    justify-items: start;
+    align-content: start;
+    text-align: left;
+    padding: 18px;
+    border: 0;
+    border-radius: 2px;
+    background: var(--sheet);
+    box-shadow: var(--lift);
+    transition: transform 0.12s ease;
+  }
+  .card:hover { transform: translateY(-2px) rotate(-0.4deg); }
+  .card strong { font-size: 17px; margin-top: 6px; }
+</style>

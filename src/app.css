@@ -1,0 +1,96 @@
+/* Feuillet: white sheets on a cool grey desk. Ink blue acts, highlighter yellow selects. */
+:root {
+  color-scheme: light dark;
+  --desk: #e4e9ec;
+  --sheet: #ffffff;
+  --ink: #17212a;
+  --ink-soft: #55636f;
+  --line: #c3ccd3;
+  --blue: #2247d6;
+  --blue-ink: #ffffff;
+  --marker: #f5d547;
+  --danger: #b8322a;
+  --ok: #1f7a4d;
+  --lift: 0 1px 0 rgb(23 33 42 / 0.08), 0 6px 14px -8px rgb(23 33 42 / 0.35);
+  --gap: 16px;
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --desk: #1b2226;
+    --sheet: #2a3439;
+    --ink: #eef2f4;
+    --ink-soft: #a5b1ba;
+    --line: #46535b;
+    --blue: #8ea6ff;
+    --blue-ink: #10182b;
+    --marker: #d9b92e;
+    --danger: #ff8a80;
+    --ok: #6fd3a0;
+    --lift: 0 1px 0 rgb(0 0 0 / 0.3), 0 6px 14px -8px rgb(0 0 0 / 0.7);
+  }
+}
+
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; }
+body {
+  margin: 0;
+  background: var(--desk);
+  color: var(--ink);
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+#app { display: flex; flex-direction: column; }
+h1, h2, p { margin: 0; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+button, input, select { font: inherit; color: inherit; }
+button {
+  border: 1px solid var(--line);
+  background: var(--sheet);
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--ink-soft); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: var(--blue-ink);
+  font-weight: 600;
+  padding: 8px 16px;
+}
+button.quiet { border-color: transparent; background: none; }
+button.quiet:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 8%, transparent); border-color: transparent; }
+
+input[type="text"], input[type="password"], input[type="number"], select {
+  border: 1px solid var(--line);
+  background: var(--sheet);
+  border-radius: 6px;
+  padding: 6px 10px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.soft { color: var(--ink-soft); }
+.error { color: var(--danger); }
+.ok { color: var(--ok); }
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.grow { flex: 1; }
+
+/* A tool screen: scrolling work area with a fixed action strip under it. */
+.tool { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tool > .work { flex: 1; min-height: 0; overflow: auto; padding: var(--gap) 24px; }
+.tool > .actions {
+  padding: 12px 24px;
+  border-top: 1px solid var(--line);
+  background: var(--sheet);
+}
+fieldset { border: 0; padding: 0; margin: 0; }
+label.choice { display: inline-flex; align-items: center; gap: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

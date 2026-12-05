@@ -5,6 +5,8 @@ export default defineConfig({
   plugins: [svelte()],
   // Tauri expects a fixed port and shows Rust errors in the same terminal.
   clearScreen: false,
+  // The license notices are one large text chunk, loaded only on demand.
+  build: { chunkSizeWarningLimit: 800 },
   server: {
     port: 1420,
     strictPort: true,

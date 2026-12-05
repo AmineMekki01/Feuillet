@@ -23,6 +23,14 @@
   ];
 
   let current = $state<string | null>(null);
+
+  let licenses: HTMLDialogElement;
+  let notices = $state("");
+  async function showLicenses() {
+    // Half a megabyte of text: load it only when someone asks.
+    notices ||= (await import("../THIRD-PARTY-NOTICES.md?raw")).default;
+    licenses.showModal();
+  }
   const tool = $derived(tools.find((t) => t.id === current));
 </script>
 
@@ -50,9 +58,19 @@
     <footer class="soft">
       Feuillet {#await getVersion() then version}{version}{/await}. It never connects to the internet: your files stay on
       this computer.
+      <button class="quiet" onclick={showLicenses}>Open-source licenses</button>
     </footer>
   </main>
 {/if}
+
+<dialog class="licenses" bind:this={licenses}>
+  <div class="row">
+    <h2>Open-source licenses</h2>
+    <span class="grow"></span>
+    <button onclick={() => licenses.close()}>Close</button>
+  </div>
+  <pre>{notices}</pre>
+</dialog>
 
 <PasswordDialog />
 
@@ -95,6 +113,28 @@
     transition: transform 0.12s ease;
   }
   footer { margin-top: 40px; font-size: 13px; }
+  footer button { font-size: inherit; padding: 2px 6px; text-decoration: underline; }
+  .licenses {
+    width: min(760px, 92vw);
+    height: 84vh;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--sheet);
+    color: var(--ink);
+  }
+  .licenses[open] { display: flex; flex-direction: column; gap: 12px; }
+  .licenses::backdrop { background: rgb(23 33 42 / 0.45); }
+  .licenses h2 { font-size: 17px; }
+  .licenses pre {
+    flex: 1;
+    margin: 0;
+    overflow: auto;
+    white-space: pre-wrap;
+    font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+    -webkit-user-select: text;
+    user-select: text;
+  }
   .card:hover { transform: translateY(-2px) rotate(-0.4deg); }
   .card strong { font-size: 17px; margin-top: 6px; }
 </style>

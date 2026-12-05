@@ -1,7 +1,9 @@
 //! Tauri commands: thin wrappers that run engine functions off the main thread.
+use crate::engine::assemble::PageRef;
 use crate::engine::error::{Error, Result};
 use crate::engine::render::{to_jpeg, PdfInfo, Renderer};
 use crate::engine::source::Source;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::ipc::Response;
 use tauri::State;
@@ -27,4 +29,9 @@ pub async fn pdf_info(renderer: State<'_, SharedRenderer>, source: Source) -> Re
 pub async fn render_thumb(renderer: State<'_, SharedRenderer>, source: Source, page: u32, width: u32) -> Result<Response> {
     let renderer = renderer.inner().clone();
     blocking(move || Ok(Response::new(to_jpeg(renderer.page_image(&source, page, width)?, 80)?))).await
+}
+
+#[tauri::command]
+pub async fn assemble(sources: Vec<Source>, pages: Vec<PageRef>, out: PathBuf) -> Result<()> {
+    blocking(move || crate::engine::assemble::assemble(&sources, &pages, &out)).await
 }

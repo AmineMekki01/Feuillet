@@ -25,7 +25,11 @@ pub fn run() {
             app.manage(renderer);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![commands::pdf_info, commands::render_thumb])
+        .invoke_handler(tauri::generate_handler![
+            commands::pdf_info,
+            commands::render_thumb,
+            commands::assemble,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

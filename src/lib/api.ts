@@ -15,6 +15,13 @@ export async function renderThumb(source: Source, page: number, width: number): 
   return new Blob([bytes], { type: "image/jpeg" });
 }
 
+export type PageRef = { source: number; page: number; rotate: number };
+
+/** Writes `pages`, in order, into one new PDF at `out`. */
+export function assemble(sources: Source[], pages: PageRef[], out: string): Promise<void> {
+  return invoke("assemble", { sources, pages, out });
+}
+
 export function isAppError(e: unknown): e is AppError {
   return typeof e === "object" && e !== null && "kind" in e && "message" in e;
 }
@@ -30,6 +37,10 @@ export function fileName(path: string): string {
 
 export function folderOf(path: string): string {
   return path.replace(/[\\/][^\\/]*$/, "");
+}
+
+export function joinPath(folder: string, name: string): string {
+  return folder + (folder.includes("\\") ? "\\" : "/") + name;
 }
 
 /** File name without its extension. */

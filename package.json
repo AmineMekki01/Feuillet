@@ -9,7 +9,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "tauri": "tauri",
     "pdfium": "node scripts/fetch-pdfium.mjs",
-    "postinstall": "node scripts/fetch-pdfium.mjs"
+    "postinstall": "node scripts/fetch-pdfium.mjs",
+    "test": "vitest run"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
@@ -22,7 +23,8 @@
     "svelte": "^5.56.3",
     "svelte-check": "^4.6.0",
     "typescript": "~6.0.3",
-    "vite": "^8.0.16"
+    "vite": "^8.0.16",
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@12.15.0"
 }

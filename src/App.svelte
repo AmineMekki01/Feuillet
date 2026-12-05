@@ -2,9 +2,12 @@
   import type { Component } from "svelte";
   import PasswordDialog from "./lib/PasswordDialog.svelte";
   import ToolIcon from "./lib/ToolIcon.svelte";
+  import Organize from "./tools/Organize.svelte";
 
   type Tool = { id: string; name: string; blurb: string; component: Component };
-  const tools: Tool[] = [];
+  const tools: Tool[] = [
+    { id: "organize", name: "Organize", blurb: "Merge files, reorder, rotate, delete or pull out pages.", component: Organize },
+  ];
 
   let current = $state<string | null>(null);
   const tool = $derived(tools.find((t) => t.id === current));

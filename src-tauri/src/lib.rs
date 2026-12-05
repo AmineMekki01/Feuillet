@@ -32,6 +32,7 @@ pub fn run() {
             commands::split,
             commands::protect_batch,
             commands::unlock_batch,
+            commands::compress_batch,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

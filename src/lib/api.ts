@@ -49,6 +49,12 @@ export function unlockBatch(sources: Source[], outDir: string, onEvent: (e: JobE
   return batch("unlock_batch", { sources, outDir }, onEvent);
 }
 
+export type CompressLevel = "Light" | "Balanced" | "Strong";
+
+export function compressBatch(sources: Source[], level: CompressLevel, outDir: string, onEvent: (e: JobEvent) => void) {
+  return batch("compress_batch", { sources, level, outDir }, onEvent);
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const units = ["KB", "MB", "GB"];

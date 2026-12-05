@@ -4,6 +4,7 @@ pub mod error;
 pub mod output;
 pub mod protect;
 pub mod batch;
+pub mod compress;
 pub mod render;
 pub mod source;
 #[cfg(test)]

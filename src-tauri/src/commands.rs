@@ -1,6 +1,7 @@
 //! Tauri commands: thin wrappers that run engine functions off the main thread.
 use crate::engine::assemble::PageRef;
 use crate::engine::batch::{run_batch, Done, JobEvent};
+use crate::engine::compress::{compress, Level};
 use crate::engine::error::{Error, Result};
 use crate::engine::output::{free_stem, numbered, unique_path};
 use crate::engine::protect::{protect, unlock};
@@ -98,6 +99,29 @@ pub async fn unlock_batch(sources: Vec<Source>, out_dir: PathBuf, on_event: Chan
             let out = output_for(&s.path, &out_dir, "-unlocked", "pdf");
             unlock(s, &out)?;
             Ok(Done::Wrote(out))
+        });
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn compress_batch(
+    sources: Vec<Source>,
+    level: Level,
+    out_dir: PathBuf,
+    on_event: Channel<JobEvent>,
+) -> Result<()> {
+    blocking(move || {
+        check_folder(&out_dir)?;
+        let emit = |e| drop(on_event.send(e));
+        run_batch(&sources, |s| &s.path, emit, |s| {
+            let out = output_for(&s.path, &out_dir, "-compressed", "pdf");
+            Ok(if compress(s, level, &out)?.written {
+                Done::Wrote(out)
+            } else {
+                Done::Skipped("Already as small as it gets".into())
+            })
         });
         Ok(())
     })

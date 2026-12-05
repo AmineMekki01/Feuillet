@@ -2,6 +2,7 @@
   import type { Component } from "svelte";
   import PasswordDialog from "./lib/PasswordDialog.svelte";
   import ToolIcon from "./lib/ToolIcon.svelte";
+  import Compress from "./tools/Compress.svelte";
   import Organize from "./tools/Organize.svelte";
   import Protect from "./tools/Protect.svelte";
   import Split from "./tools/Split.svelte";
@@ -10,6 +11,7 @@
   const tools: Tool[] = [
     { id: "organize", name: "Organize", blurb: "Merge files, reorder, rotate, delete or pull out pages.", component: Organize },
     { id: "split", name: "Split", blurb: "Cut one PDF into several files.", component: Split },
+    { id: "compress", name: "Compress", blurb: "Make PDFs smaller by shrinking their photos.", component: Compress },
     { id: "protect", name: "Protect", blurb: "Add a password, or remove one you know.", component: Protect },
   ];
 

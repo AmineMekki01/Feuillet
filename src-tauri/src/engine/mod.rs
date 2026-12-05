@@ -2,6 +2,8 @@
 pub mod assemble;
 pub mod error;
 pub mod output;
+pub mod protect;
+pub mod batch;
 pub mod render;
 pub mod source;
 #[cfg(test)]

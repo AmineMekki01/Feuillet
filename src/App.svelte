@@ -3,12 +3,14 @@
   import PasswordDialog from "./lib/PasswordDialog.svelte";
   import ToolIcon from "./lib/ToolIcon.svelte";
   import Organize from "./tools/Organize.svelte";
+  import Protect from "./tools/Protect.svelte";
   import Split from "./tools/Split.svelte";
 
   type Tool = { id: string; name: string; blurb: string; component: Component };
   const tools: Tool[] = [
     { id: "organize", name: "Organize", blurb: "Merge files, reorder, rotate, delete or pull out pages.", component: Organize },
     { id: "split", name: "Split", blurb: "Cut one PDF into several files.", component: Split },
+    { id: "protect", name: "Protect", blurb: "Add a password, or remove one you know.", component: Protect },
   ];
 
   let current = $state<string | null>(null);

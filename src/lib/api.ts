@@ -1,5 +1,5 @@
 // The only module that talks to the Rust side.
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type Source = { path: string; password?: string };
 export type PageInfo = { width: number; height: number; rotation: number };
@@ -25,6 +25,40 @@ export function assemble(sources: Source[], pages: PageRef[], out: string): Prom
 /** One file per entry of `parts` (0-based pages). Resolves to the paths written. */
 export function split(source: Source, parts: number[][], outDir: string, stem: string): Promise<string[]> {
   return invoke("split", { source, parts, outDir, stem });
+}
+
+/** Progress of a batch, one file at a time. `index` is the position in the list that was sent. */
+export type JobEvent =
+  | { type: "Started"; index: number }
+  | { type: "Finished"; index: number; output: string; bytes_in: number; bytes_out: number }
+  | { type: "Skipped"; index: number; reason: string }
+  | { type: "Failed"; index: number; error: AppError };
+
+/** Runs a batch command, feeding its per-file events to `onEvent`. */
+function batch(command: string, args: Record<string, unknown>, onEvent: (e: JobEvent) => void): Promise<void> {
+  const channel = new Channel<JobEvent>();
+  channel.onmessage = onEvent;
+  return invoke(command, { ...args, onEvent: channel });
+}
+
+export function protectBatch(sources: Source[], password: string, outDir: string, onEvent: (e: JobEvent) => void) {
+  return batch("protect_batch", { sources, password, outDir }, onEvent);
+}
+
+export function unlockBatch(sources: Source[], outDir: string, onEvent: (e: JobEvent) => void) {
+  return batch("unlock_batch", { sources, outDir }, onEvent);
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
 }
 
 export function isAppError(e: unknown): e is AppError {
@@ -59,6 +93,13 @@ export function extension(path: string): string {
 
 type PasswordPrompt = (fileName: string, wrong: boolean) => Promise<string | null>;
 let askPassword: PasswordPrompt = async () => null;
+
+/** Asks for `source`'s password and stores it. Resolves to false if the person cancels. */
+export async function promptPassword(source: Source, wrong: boolean): Promise<boolean> {
+  const password = await askPassword(fileName(source.path), wrong);
+  if (password !== null) source.password = password;
+  return password !== null;
+}
 
 /** PasswordDialog registers itself here once, at startup. */
 export function setPasswordPrompt(prompt: PasswordPrompt) {

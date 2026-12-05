@@ -1,12 +1,14 @@
 //! Tauri commands: thin wrappers that run engine functions off the main thread.
 use crate::engine::assemble::PageRef;
+use crate::engine::batch::{run_batch, Done, JobEvent};
 use crate::engine::error::{Error, Result};
-use crate::engine::output::{free_stem, numbered};
+use crate::engine::output::{free_stem, numbered, unique_path};
+use crate::engine::protect::{protect, unlock};
 use crate::engine::render::{to_jpeg, PdfInfo, Renderer};
 use crate::engine::source::Source;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tauri::ipc::Response;
+use tauri::ipc::{Channel, Response};
 use tauri::State;
 
 pub type SharedRenderer = Arc<Renderer>;
@@ -45,6 +47,59 @@ pub async fn split(source: Source, parts: Vec<Vec<u32>>, out_dir: PathBuf, stem:
         let count = parts.len();
         let stem = free_stem(&stem, |s| (0..count).any(|i| numbered(&out_dir, s, i, count, "pdf").exists()));
         crate::engine::assemble::split(&source, &parts, &out_dir, &stem)
+    })
+    .await
+}
+
+// ---- Batch commands -------------------------------------------------------------
+// One file after another; a file that fails is reported through `on_event` and the
+// rest still run. The command itself fails only if the output folder is unusable.
+
+fn check_folder(dir: &Path) -> Result<()> {
+    if dir.is_dir() {
+        Ok(())
+    } else {
+        Err(Error::Other(format!("{} is not a folder", dir.display())))
+    }
+}
+
+/// `dir/{input's name}{suffix}.{ext}`, numbered if that exists, so nothing is overwritten.
+fn output_for(input: &Path, dir: &Path, suffix: &str, ext: &str) -> PathBuf {
+    let stem = input.file_stem().unwrap_or_default().to_string_lossy();
+    unique_path(dir, &format!("{stem}{suffix}"), ext)
+}
+
+#[tauri::command]
+pub async fn protect_batch(
+    sources: Vec<Source>,
+    password: String,
+    out_dir: PathBuf,
+    on_event: Channel<JobEvent>,
+) -> Result<()> {
+    blocking(move || {
+        check_folder(&out_dir)?;
+        let emit = |e| drop(on_event.send(e));
+        run_batch(&sources, |s| &s.path, emit, |s| {
+            let out = output_for(&s.path, &out_dir, "-protected", "pdf");
+            protect(s, &password, &out)?;
+            Ok(Done::Wrote(out))
+        });
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn unlock_batch(sources: Vec<Source>, out_dir: PathBuf, on_event: Channel<JobEvent>) -> Result<()> {
+    blocking(move || {
+        check_folder(&out_dir)?;
+        let emit = |e| drop(on_event.send(e));
+        run_batch(&sources, |s| &s.path, emit, |s| {
+            let out = output_for(&s.path, &out_dir, "-unlocked", "pdf");
+            unlock(s, &out)?;
+            Ok(Done::Wrote(out))
+        });
+        Ok(())
     })
     .await
 }

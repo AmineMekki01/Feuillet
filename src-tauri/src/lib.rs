@@ -1,3 +1,5 @@
+pub mod engine;
+
 // Temporary walking-skeleton command; replaced by `pdf_info` in Task 3.
 #[tauri::command]
 async fn page_count(path: String) -> Result<u32, String> {

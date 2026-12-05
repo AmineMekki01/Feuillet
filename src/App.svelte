@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { getVersion } from "@tauri-apps/api/app";
   import type { Component } from "svelte";
   import PasswordDialog from "./lib/PasswordDialog.svelte";
   import ToolIcon from "./lib/ToolIcon.svelte";
@@ -46,6 +47,10 @@
         </li>
       {/each}
     </ul>
+    <footer class="soft">
+      Feuillet {#await getVersion() then version}{version}{/await}. It never connects to the internet: your files stay on
+      this computer.
+    </footer>
   </main>
 {/if}
 
@@ -89,6 +94,7 @@
     box-shadow: var(--lift);
     transition: transform 0.12s ease;
   }
+  footer { margin-top: 40px; font-size: 13px; }
   .card:hover { transform: translateY(-2px) rotate(-0.4deg); }
   .card strong { font-size: 17px; margin-top: 6px; }
 </style>

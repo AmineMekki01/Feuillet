@@ -29,6 +29,7 @@ pub fn run() {
             commands::pdf_info,
             commands::render_thumb,
             commands::assemble,
+            commands::split,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

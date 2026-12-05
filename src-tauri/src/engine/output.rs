@@ -38,6 +38,22 @@ pub fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
         .expect("ran out of numbers")
 }
 
+/// `dir/{stem}-{n}.{ext}` for item `index` of `count`: n starts at 1 and is zero-padded
+/// to the width of `count`, so the files sort in order.
+pub fn numbered(dir: &Path, stem: &str, index: usize, count: usize, ext: &str) -> PathBuf {
+    let width = count.to_string().len();
+    dir.join(format!("{stem}-{:0width$}.{ext}", index + 1))
+}
+
+/// First of `stem`, `stem (2)`, `stem (3)`, ... that `taken` does not claim. Used so a
+/// numbered set of outputs never overwrites an earlier set.
+pub fn free_stem(stem: &str, taken: impl Fn(&str) -> bool) -> String {
+    if !taken(stem) {
+        return stem.to_string();
+    }
+    (2u32..).map(|n| format!("{stem} ({n})")).find(|s| !taken(s)).expect("ran out of numbers")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -80,6 +96,25 @@ mod tests {
         assert!(matches!(r, Err(Error::OutputIsInput(_))));
         assert_eq!(fs::read(&input).unwrap(), b"original");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn numbered_pads_to_the_count() {
+        let dir = Path::new("d");
+        assert_eq!(numbered(dir, "doc", 0, 3, "pdf"), dir.join("doc-1.pdf"));
+        assert_eq!(numbered(dir, "doc", 0, 12, "png"), dir.join("doc-01.png"));
+        assert_eq!(numbered(dir, "doc", 11, 12, "png"), dir.join("doc-12.png"));
+    }
+
+    #[test]
+    fn free_stem_skips_stems_whose_files_exist() {
+        let dir = tempfile::tempdir().unwrap();
+        let taken = |stem: &str| (0..3).any(|i| numbered(dir.path(), stem, i, 3, "pdf").exists());
+        assert_eq!(free_stem("doc", taken), "doc");
+        fs::write(dir.path().join("doc-2.pdf"), b"").unwrap();
+        assert_eq!(free_stem("doc", taken), "doc (2)");
+        fs::write(dir.path().join("doc (2)-1.pdf"), b"").unwrap();
+        assert_eq!(free_stem("doc", taken), "doc (3)");
     }
 
     #[test]

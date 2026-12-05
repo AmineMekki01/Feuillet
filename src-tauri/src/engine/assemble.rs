@@ -1,5 +1,5 @@
 use super::error::{Error, Result};
-use super::output::write_atomic;
+use super::output::{numbered, write_atomic};
 use super::source::{inherited, open, Source};
 use qpdf::{ObjectStreamMode, QPdf, QPdfDictionary, QPdfObjectLike, QPdfScalar};
 use serde::Deserialize;
@@ -84,12 +84,11 @@ pub fn split(source: &Source, parts: &[Vec<u32>], out_dir: &Path, stem: &str) ->
     if let Some(&page) = parts.iter().flatten().find(|&&p| p >= count) {
         return Err(Error::NoSuchPage { path: source.path.clone(), page });
     }
-    let width = parts.len().to_string().len();
     let sources = std::slice::from_ref(source);
     let opened = std::slice::from_ref(&pdf);
     let mut written = Vec::with_capacity(parts.len());
     for (i, part) in parts.iter().enumerate() {
-        let out = out_dir.join(format!("{stem}-{:0width$}.pdf", i + 1));
+        let out = numbered(out_dir, stem, i, parts.len(), "pdf");
         let pages: Vec<PageRef> = part.iter().map(|&page| PageRef { source: 0, page, rotate: 0 }).collect();
         write_pages(sources, opened, &pages, &[&source.path], &out)?;
         written.push(out);

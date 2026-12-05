@@ -22,6 +22,11 @@ export function assemble(sources: Source[], pages: PageRef[], out: string): Prom
   return invoke("assemble", { sources, pages, out });
 }
 
+/** One file per entry of `parts` (0-based pages). Resolves to the paths written. */
+export function split(source: Source, parts: number[][], outDir: string, stem: string): Promise<string[]> {
+  return invoke("split", { source, parts, outDir, stem });
+}
+
 export function isAppError(e: unknown): e is AppError {
   return typeof e === "object" && e !== null && "kind" in e && "message" in e;
 }

@@ -45,3 +45,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 ## Built with
 
 [Tauri](https://tauri.app), [Svelte](https://svelte.dev), [qpdf](https://qpdf.sourceforge.io) (Apache-2.0), [PDFium](https://pdfium.googlesource.com/pdfium/) (BSD-3-Clause) and the Rust [image](https://github.com/image-rs/image) crate (MIT/Apache-2.0).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

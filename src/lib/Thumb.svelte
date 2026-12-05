@@ -51,10 +51,13 @@
 </div>
 
 <style>
-  .frame { display: grid; place-items: center; }
+  /* Flex, not grid: the picture's percentage limits need the frame's fixed height. */
+  .frame { display: flex; align-items: center; justify-content: center; }
   img {
     max-width: 100%;
     max-height: 100%;
+    min-width: 0;
+    min-height: 0;
     background: #fff;
     box-shadow: var(--lift);
     transition: transform 0.15s ease;

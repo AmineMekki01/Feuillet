@@ -34,6 +34,21 @@ export async function imageThumb(path: string, width: number): Promise<Blob> {
   return new Blob([bytes], { type: "image/jpeg" });
 }
 
+/** Saves `pages` (0-based; empty means all) as image files. Resolves to the paths written. */
+export function pdfToImages(
+  source: Source,
+  pages: number[],
+  dpi: 72 | 150 | 300,
+  format: "Png" | "Jpeg",
+  outDir: string,
+  stem: string,
+  onProgress: (p: { done: number; total: number }) => void,
+): Promise<string[]> {
+  const channel = new Channel<{ done: number; total: number }>();
+  channel.onmessage = onProgress;
+  return invoke("pdf_to_images", { source, pages, dpi, format, outDir, stem, onProgress: channel });
+}
+
 export const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff"];
 
 /** One file per entry of `parts` (0-based pages). Resolves to the paths written. */
@@ -61,6 +76,12 @@ export function protectBatch(sources: Source[], password: string, outDir: string
 
 export function unlockBatch(sources: Source[], outDir: string, onEvent: (e: JobEvent) => void) {
   return batch("unlock_batch", { sources, outDir }, onEvent);
+}
+
+export type ConvertOptions = { format: "Jpeg" | "Png" | "Webp"; quality: number; max_side: number | null };
+
+export function convertImagesBatch(images: string[], opts: ConvertOptions, outDir: string, onEvent: (e: JobEvent) => void) {
+  return batch("convert_images_batch", { images, opts, outDir }, onEvent);
 }
 
 export type CompressLevel = "Light" | "Balanced" | "Strong";

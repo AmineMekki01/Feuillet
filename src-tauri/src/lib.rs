@@ -32,6 +32,8 @@ pub fn run() {
             commands::split,
             commands::images_to_pdf,
             commands::image_thumb,
+            commands::pdf_to_images,
+            commands::convert_images_batch,
             commands::protect_batch,
             commands::unlock_batch,
             commands::compress_batch,

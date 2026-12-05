@@ -1,6 +1,8 @@
 //! Images: into a PDF, and from one format to another.
 use super::error::{Error, Result};
 use super::output::write_atomic;
+use image::codecs::jpeg::JpegEncoder;
+use image::imageops::FilterType;
 use image::metadata::Orientation;
 use image::{ColorType, DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbImage};
 use qpdf::{QPdf, QPdfDictionary, QPdfObjectLike, QPdfStream};
@@ -164,6 +166,56 @@ pub fn images_to_pdf(images: &[PathBuf], size: PageSize, out: &Path) -> Result<(
     }
     let inputs: Vec<&Path> = images.iter().map(PathBuf::as_path).collect();
     write_atomic(out, &inputs, |tmp| Ok(pdf.writer().write(tmp)?))
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub enum OutFormat {
+    Jpeg,
+    Png,
+    Webp,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct ConvertOptions {
+    pub format: OutFormat,
+    /// 1 to 100; used for JPEG only.
+    pub quality: u8,
+    /// Longest side limit in pixels. Never enlarges.
+    pub max_side: Option<u32>,
+}
+
+/// Writes `src` as another format, upright, optionally scaled down.
+pub fn convert_image(src: &Path, opts: ConvertOptions, out: &Path) -> Result<()> {
+    if opts.max_side == Some(0) {
+        return Err(Error::Other("Longest side must be at least 1 pixel".into()));
+    }
+    let image = load_upright(src)?;
+    let image = match opts.max_side {
+        Some(side) if image.width().max(image.height()) > side => image.resize(side, side, FilterType::Lanczos3),
+        _ => image,
+    };
+    let failed = |e: image::ImageError| Error::Other(format!("Could not write the image: {e}"));
+    write_atomic(out, &[src], |tmp| {
+        let mut file = std::io::BufWriter::new(std::fs::File::create(tmp)?);
+        match opts.format {
+            // JPEG has no transparency: show the picture over white.
+            OutFormat::Jpeg => JpegEncoder::new_with_quality(&mut file, opts.quality.clamp(1, 100))
+                .encode_image(&flatten_white(&image))
+                .map_err(failed)?,
+            OutFormat::Png => image.write_to(&mut file, ImageFormat::Png).map_err(failed)?,
+            // ponytail: the image crate writes lossless WebP only, so WebP files are large;
+            // add the webp crate (libwebp) if lossy WebP is requested.
+            OutFormat::Webp => {
+                let eight_bit = if image.color().has_alpha() {
+                    DynamicImage::ImageRgba8(image.to_rgba8())
+                } else {
+                    DynamicImage::ImageRgb8(image.to_rgb8())
+                };
+                eight_bit.write_to(&mut file, ImageFormat::WebP).map_err(failed)?
+            }
+        }
+        Ok(std::io::Write::flush(&mut file)?)
+    })
 }
 
 #[cfg(test)]
@@ -332,5 +384,117 @@ mod tests {
     fn empty_list() {
         let dir = tempfile::tempdir().unwrap();
         assert!(matches!(images_to_pdf(&[], PageSize::Fit, &dir.path().join("out.pdf")), Err(Error::Empty)));
+    }
+
+    fn opts(format: OutFormat) -> ConvertOptions {
+        ConvertOptions { format, quality: 85, max_side: None }
+    }
+    fn format_of(path: &Path) -> Option<ImageFormat> {
+        ImageReader::open(path).unwrap().with_guessed_format().unwrap().format()
+    }
+
+    #[test]
+    fn png_to_jpeg_flattens_alpha_on_white() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = fixture_png(dir.path(), "a.png", 40, 30, [0, 0, 0, 0]);
+        let out = dir.path().join("a.jpg");
+        convert_image(&src, opts(OutFormat::Jpeg), &out).unwrap();
+        assert_eq!(format_of(&out), Some(ImageFormat::Jpeg));
+        let img = image::open(&out).unwrap().to_rgba8();
+        assert_eq!((img.width(), img.height()), (40, 30));
+        assert!(close(rgb(&img, 2, 2), [255, 255, 255]), "{:?}", rgb(&img, 2, 2));
+    }
+
+    #[test]
+    fn jpeg_to_png_keeps_dimensions() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = fixture_jpeg_exif(dir.path(), "a.jpg", 1);
+        let out = dir.path().join("a.png");
+        convert_image(&src, opts(OutFormat::Png), &out).unwrap();
+        assert_eq!(format_of(&out), Some(ImageFormat::Png));
+        assert_eq!(image::image_dimensions(&out).unwrap(), (40, 20));
+    }
+
+    #[test]
+    fn png_to_png_keeps_transparency() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = fixture_png(dir.path(), "a.png", 10, 10, [10, 20, 30, 128]);
+        let out = dir.path().join("b.png");
+        convert_image(&src, opts(OutFormat::Png), &out).unwrap();
+        assert_eq!(image::open(&out).unwrap().to_rgba8().get_pixel(5, 5).0, [10, 20, 30, 128]);
+    }
+
+    #[test]
+    fn exif_orientation_is_baked_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = fixture_jpeg_exif(dir.path(), "a.jpg", 6);
+        let out = dir.path().join("b.jpg");
+        convert_image(&src, opts(OutFormat::Jpeg), &out).unwrap();
+        assert_eq!(image::image_dimensions(&out).unwrap(), (20, 40));
+        let mut decoder = ImageReader::open(&out).unwrap().into_decoder().unwrap();
+        assert_eq!(decoder.orientation().unwrap(), Orientation::NoTransforms);
+        // Stored left edge (red over blue) is now the top edge.
+        let img = image::open(&out).unwrap().to_rgba8();
+        assert!(close(rgb(&img, 15, 5), RED));
+        assert!(close(rgb(&img, 5, 35), YELLOW));
+    }
+
+    #[test]
+    fn max_side_downscales_keeping_ratio() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = fixture_png(dir.path(), "a.png", 4000, 2000, [9, 9, 9, 255]);
+        let out = dir.path().join("b.png");
+        convert_image(&src, ConvertOptions { max_side: Some(1000), ..opts(OutFormat::Png) }, &out).unwrap();
+        assert_eq!(image::image_dimensions(&out).unwrap(), (1000, 500));
+    }
+
+    #[test]
+    fn max_side_never_upscales() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = fixture_png(dir.path(), "a.png", 400, 200, [9, 9, 9, 255]);
+        let out = dir.path().join("b.png");
+        convert_image(&src, ConvertOptions { max_side: Some(1000), ..opts(OutFormat::Png) }, &out).unwrap();
+        assert_eq!(image::image_dimensions(&out).unwrap(), (400, 200));
+    }
+
+    #[test]
+    fn webp_output_decodes() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = fixture_png(dir.path(), "a.png", 12, 8, [10, 200, 30, 255]);
+        let out = dir.path().join("a.webp");
+        convert_image(&src, opts(OutFormat::Webp), &out).unwrap();
+        assert_eq!(format_of(&out), Some(ImageFormat::WebP));
+        assert_eq!(image::open(&out).unwrap().to_rgba8().get_pixel(3, 3).0, [10, 200, 30, 255]);
+    }
+
+    #[test]
+    fn lower_quality_is_smaller() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("n.jpg");
+        std::fs::write(&src, noisy_jpeg(300, 200)).unwrap();
+        let (low, high) = (dir.path().join("low.jpg"), dir.path().join("high.jpg"));
+        convert_image(&src, ConvertOptions { quality: 40, ..opts(OutFormat::Jpeg) }, &low).unwrap();
+        convert_image(&src, ConvertOptions { quality: 90, ..opts(OutFormat::Jpeg) }, &high).unwrap();
+        assert!(std::fs::metadata(&low).unwrap().len() < std::fs::metadata(&high).unwrap().len());
+    }
+
+    #[test]
+    fn convert_output_equal_to_input_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = fixture_png(dir.path(), "a.png", 10, 10, [9, 9, 9, 255]);
+        let before = std::fs::read(&src).unwrap();
+        let r = convert_image(&src, opts(OutFormat::Png), &src);
+        assert!(matches!(r, Err(Error::OutputIsInput(_))), "{r:?}");
+        assert_eq!(std::fs::read(&src).unwrap(), before);
+    }
+
+    #[test]
+    fn convert_unreadable_image() {
+        let dir = tempfile::tempdir().unwrap();
+        let bad = dir.path().join("bad.jpg");
+        std::fs::write(&bad, "nope").unwrap();
+        let out = dir.path().join("b.png");
+        assert!(matches!(convert_image(&bad, opts(OutFormat::Png), &out), Err(Error::NotAnImage(_))));
+        assert!(!out.exists());
     }
 }

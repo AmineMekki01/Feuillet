@@ -3,10 +3,12 @@ use crate::engine::assemble::PageRef;
 use crate::engine::batch::{run_batch, Done, JobEvent};
 use crate::engine::compress::{compress, Level};
 use crate::engine::error::{Error, Result};
-use crate::engine::images::{flatten_white, images_to_pdf as write_images_pdf, load_upright, PageSize};
+use crate::engine::images::{
+    convert_image, flatten_white, images_to_pdf as write_images_pdf, load_upright, ConvertOptions, OutFormat, PageSize,
+};
 use crate::engine::output::{free_stem, numbered, unique_path};
 use crate::engine::protect::{protect, unlock};
-use crate::engine::render::{to_jpeg, PdfInfo, Renderer};
+use crate::engine::render::{to_jpeg, PageFormat, PdfInfo, Renderer};
 use crate::engine::source::Source;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -65,6 +67,35 @@ pub async fn image_thumb(path: PathBuf, width: u32) -> Result<Response> {
         let side = width.clamp(1, 2048);
         let small = flatten_white(&load_upright(&path)?.thumbnail(side, side));
         Ok(Response::new(to_jpeg(image::DynamicImage::ImageRgb8(small).into_rgba8(), 80)?))
+    })
+    .await
+}
+
+#[derive(Clone, serde::Serialize)]
+pub struct PageProgress {
+    done: u32,
+    total: u32,
+}
+
+/// Saves pages (0-based; empty means all) as PNG or JPEG files. Resolves to the paths.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn pdf_to_images(
+    renderer: State<'_, SharedRenderer>,
+    source: Source,
+    pages: Vec<u32>,
+    dpi: u32,
+    format: PageFormat,
+    out_dir: PathBuf,
+    stem: String,
+    on_progress: Channel<PageProgress>,
+) -> Result<Vec<PathBuf>> {
+    let renderer = renderer.inner().clone();
+    blocking(move || {
+        check_folder(&out_dir)?;
+        renderer.pages_to_images(&source, &pages, dpi, format, &out_dir, &stem, |done, total| {
+            drop(on_progress.send(PageProgress { done, total }))
+        })
     })
     .await
 }
@@ -139,6 +170,32 @@ pub async fn compress_batch(
             } else {
                 Done::Skipped("Already as small as it gets".into())
             })
+        });
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn convert_images_batch(
+    images: Vec<PathBuf>,
+    opts: ConvertOptions,
+    out_dir: PathBuf,
+    on_event: Channel<JobEvent>,
+) -> Result<()> {
+    blocking(move || {
+        check_folder(&out_dir)?;
+        let ext = match opts.format {
+            OutFormat::Jpeg => "jpg",
+            OutFormat::Png => "png",
+            OutFormat::Webp => "webp",
+        };
+        let emit = |e| drop(on_event.send(e));
+        run_batch(&images, |p| p.as_path(), emit, |path| {
+            // Same name, new extension; numbered if taken, so `a.png` to PNG gives `a (2).png`.
+            let out = output_for(path, &out_dir, "", ext);
+            convert_image(path, opts, &out)?;
+            Ok(Done::Wrote(out))
         });
         Ok(())
     })

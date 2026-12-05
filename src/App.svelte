@@ -3,8 +3,10 @@
   import PasswordDialog from "./lib/PasswordDialog.svelte";
   import ToolIcon from "./lib/ToolIcon.svelte";
   import Compress from "./tools/Compress.svelte";
+  import ConvertImages from "./tools/ConvertImages.svelte";
   import ImagesToPdf from "./tools/ImagesToPdf.svelte";
   import Organize from "./tools/Organize.svelte";
+  import PdfToImages from "./tools/PdfToImages.svelte";
   import Protect from "./tools/Protect.svelte";
   import Split from "./tools/Split.svelte";
 
@@ -15,6 +17,8 @@
     { id: "compress", name: "Compress", blurb: "Make PDFs smaller by shrinking their photos.", component: Compress },
     { id: "protect", name: "Protect", blurb: "Add a password, or remove one you know.", component: Protect },
     { id: "images-to-pdf", name: "Images to PDF", blurb: "Put photos or scans into one PDF.", component: ImagesToPdf },
+    { id: "pdf-to-images", name: "PDF to images", blurb: "Save pages as PNG or JPEG pictures.", component: PdfToImages },
+    { id: "convert-images", name: "Convert images", blurb: "Change format or size of many images at once.", component: ConvertImages },
   ];
 
   let current = $state<string | null>(null);

@@ -1,10 +1,11 @@
 //! Page rendering through PDFium.
 use super::error::{Error, Result};
+use super::output::{free_stem, numbered, write_atomic};
 use super::source::Source;
 use image::RgbaImage;
 use pdfium_render::prelude::*;
-use serde::Serialize;
-use std::path::Path;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 
 pub struct Renderer {
     pdfium: Pdfium,
@@ -22,6 +23,12 @@ pub struct PageInfo {
     pub width: f32,
     pub height: f32,
     pub rotation: u16,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub enum PageFormat {
+    Png,
+    Jpeg,
 }
 
 /// Largest side we will render, so a bad request cannot ask for gigabytes of pixels.
@@ -81,6 +88,59 @@ impl Renderer {
     /// Renders one page at `dpi` (a point is 1/72 inch).
     pub fn page_at_dpi(&self, src: &Source, page: u32, dpi: u32) -> Result<RgbaImage> {
         self.render(src, page, |_| dpi as f32 / 72.0)
+    }
+
+    /// Saves pages as image files `out_dir/{stem}-{page}.{png|jpg}` (page numbers 1-based,
+    /// zero-padded to the width of the page count). Empty `pages` means every page.
+    /// If such files already exist, writes under `stem (2)`, ... instead. `dpi` must be
+    /// 72, 150 or 300. Calls `progress(done, total)` after each page. Returns the paths.
+    pub fn pages_to_images(
+        &self,
+        src: &Source,
+        pages: &[u32],
+        dpi: u32,
+        format: PageFormat,
+        out_dir: &Path,
+        stem: &str,
+        mut progress: impl FnMut(u32, u32),
+    ) -> Result<Vec<PathBuf>> {
+        if ![72, 150, 300].contains(&dpi) {
+            return Err(Error::Other("Unsupported DPI".into()));
+        }
+        // Check every page number first so a bad one does not leave half the files behind.
+        let count = self.info(src)?.pages.len();
+        let pages: Vec<u32> = if pages.is_empty() { (0..count as u32).collect() } else { pages.to_vec() };
+        if let Some(&page) = pages.iter().find(|&&p| p as usize >= count) {
+            return Err(Error::NoSuchPage { path: src.path.clone(), page });
+        }
+        let ext = match format {
+            PageFormat::Png => "png",
+            PageFormat::Jpeg => "jpg",
+        };
+        let target = |stem: &str, page: u32| numbered(out_dir, stem, page as usize, count, ext);
+        let stem = free_stem(stem, |s| pages.iter().any(|&p| target(s, p).exists()));
+
+        let mut written = Vec::with_capacity(pages.len());
+        for (done, &page) in pages.iter().enumerate() {
+            let image = self.page_at_dpi(src, page, dpi)?;
+            let out = target(&stem, page);
+            write_atomic(&out, &[], |tmp| {
+                let bytes = match format {
+                    PageFormat::Jpeg => to_jpeg(image, 90)?,
+                    PageFormat::Png => {
+                        let mut bytes = std::io::Cursor::new(Vec::new());
+                        image
+                            .write_to(&mut bytes, image::ImageFormat::Png)
+                            .map_err(|e| Error::Other(format!("Could not encode PNG: {e}")))?;
+                        bytes.into_inner()
+                    }
+                };
+                Ok(std::fs::write(tmp, bytes)?)
+            })?;
+            written.push(out);
+            progress(done as u32 + 1, pages.len() as u32);
+        }
+        Ok(written)
     }
 
     fn render(&self, src: &Source, page: u32, scale_for_width: impl Fn(f32) -> f32) -> Result<RgbaImage> {
@@ -203,6 +263,65 @@ mod tests {
         let jpeg = to_jpeg(RgbaImage::from_pixel(30, 20, image::Rgba([255, 0, 0, 255])), 80).unwrap();
         let back = image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg).unwrap();
         assert_eq!((back.width(), back.height()), (30, 20));
+    }
+
+    fn names(paths: &[PathBuf]) -> Vec<String> {
+        paths.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect()
+    }
+
+    #[test]
+    fn pages_to_images_names_files_and_scales_by_dpi() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = Source::plain(fixture(dir.path(), "a.pdf", 12));
+        let out = dir.path().join("out");
+        std::fs::create_dir(&out).unwrap();
+        let mut seen = Vec::new();
+        let written = test_renderer()
+            .pages_to_images(&src, &[], 150, PageFormat::Png, &out, "doc", |done, total| seen.push((done, total)))
+            .unwrap();
+        assert_eq!(written.len(), 12);
+        assert_eq!(names(&written)[0], "doc-01.png");
+        assert_eq!(names(&written)[11], "doc-12.png");
+        // 100 x 200 pt at 150 dpi.
+        assert_eq!(image::image_dimensions(&written[0]).unwrap(), (208, 417));
+        assert_eq!(image::ImageReader::open(&written[0]).unwrap().with_guessed_format().unwrap().format(), Some(image::ImageFormat::Png));
+        assert_eq!(seen.first(), Some(&(1, 12)));
+        assert_eq!(seen.last(), Some(&(12, 12)));
+        assert_eq!(std::fs::read_dir(&out).unwrap().count(), 12, "no temp files left");
+    }
+
+    #[test]
+    fn pages_to_images_selected_pages_as_jpeg() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = Source::plain(fixture(dir.path(), "a.pdf", 12));
+        let written = test_renderer().pages_to_images(&src, &[0, 11], 72, PageFormat::Jpeg, dir.path(), "doc", |_, _| {}).unwrap();
+        assert_eq!(names(&written), ["doc-01.jpg", "doc-12.jpg"]);
+        assert_eq!(image::image_dimensions(&written[1]).unwrap(), (111, 200));
+        assert_eq!(image::ImageReader::open(&written[1]).unwrap().with_guessed_format().unwrap().format(), Some(image::ImageFormat::Jpeg));
+    }
+
+    #[test]
+    fn pages_to_images_does_not_overwrite_an_earlier_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = Source::plain(fixture(dir.path(), "a.pdf", 2));
+        let r = test_renderer();
+        let first = r.pages_to_images(&src, &[1], 72, PageFormat::Png, dir.path(), "doc", |_, _| {}).unwrap();
+        let second = r.pages_to_images(&src, &[], 72, PageFormat::Png, dir.path(), "doc", |_, _| {}).unwrap();
+        assert_eq!(names(&first), ["doc-2.png"]);
+        assert_eq!(names(&second), ["doc (2)-1.png", "doc (2)-2.png"]);
+    }
+
+    #[test]
+    fn pages_to_images_rejects_odd_dpi_and_missing_pages_before_writing() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = Source::plain(fixture(dir.path(), "a.pdf", 2));
+        let out = dir.path().join("out");
+        std::fs::create_dir(&out).unwrap();
+        let r = test_renderer().pages_to_images(&src, &[], 144, PageFormat::Png, &out, "doc", |_, _| {});
+        assert!(matches!(r, Err(Error::Other(m)) if m == "Unsupported DPI"));
+        let r = test_renderer().pages_to_images(&src, &[0, 7], 72, PageFormat::Png, &out, "doc", |_, _| {});
+        assert!(matches!(r, Err(Error::NoSuchPage { page: 7, .. })), "{r:?}");
+        assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0);
     }
 
     #[test]

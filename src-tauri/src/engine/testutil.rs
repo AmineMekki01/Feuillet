@@ -116,3 +116,46 @@ pub fn fixture_with_jpeg(dir: &Path, name: &str, w: u32, h: u32) -> PathBuf {
     pdf.writer().write(&path).unwrap();
     path
 }
+
+pub const RED: [u8; 3] = [220, 30, 30];
+pub const GREEN: [u8; 3] = [30, 180, 30];
+pub const BLUE: [u8; 3] = [30, 30, 220];
+pub const YELLOW: [u8; 3] = [230, 220, 30];
+
+/// A 40 x 20 JPEG as stored: red top-left, green top-right, blue bottom-left, yellow
+/// bottom-right, tagged with EXIF orientation `orientation` (1 to 8).
+pub fn fixture_jpeg_exif(dir: &Path, name: &str, orientation: u8) -> PathBuf {
+    let img = image::RgbImage::from_fn(40, 20, |x, y| {
+        image::Rgb(match (x < 20, y < 10) {
+            (true, true) => RED,
+            (false, true) => GREEN,
+            (true, false) => BLUE,
+            (false, false) => YELLOW,
+        })
+    });
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 95).encode_image(&img).unwrap();
+    // APP1 segment: "Exif", a little-endian TIFF header, one IFD entry (tag 0x0112 = orientation).
+    let mut exif = b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
+    exif.extend([orientation, 0, 0, 0, 0, 0, 0, 0]);
+    let mut bytes = jpeg[..2].to_vec();
+    bytes.extend([0xFF, 0xE1]);
+    bytes.extend(((exif.len() + 2) as u16).to_be_bytes());
+    bytes.extend(exif);
+    bytes.extend(&jpeg[2..]);
+    let path = dir.join(name);
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
+/// A PNG filled with one colour.
+pub fn fixture_png(dir: &Path, name: &str, w: u32, h: u32, rgba: [u8; 4]) -> PathBuf {
+    let path = dir.join(name);
+    image::RgbaImage::from_pixel(w, h, image::Rgba(rgba)).save(&path).unwrap();
+    path
+}
+
+/// True if two colours are within JPEG-artifact distance of each other.
+pub fn close(a: [u8; 3], b: [u8; 3]) -> bool {
+    a.iter().zip(b).all(|(x, y)| x.abs_diff(y) < 60)
+}

@@ -22,6 +22,20 @@ export function assemble(sources: Source[], pages: PageRef[], out: string): Prom
   return invoke("assemble", { sources, pages, out });
 }
 
+export type PageSize = "Fit" | "A4" | "Letter";
+
+/** One page per image, in order. */
+export function imagesToPdf(images: string[], size: PageSize, out: string): Promise<void> {
+  return invoke("images_to_pdf", { images, size, out });
+}
+
+export async function imageThumb(path: string, width: number): Promise<Blob> {
+  const bytes = await invoke<ArrayBuffer>("image_thumb", { path, width: Math.round(width) });
+  return new Blob([bytes], { type: "image/jpeg" });
+}
+
+export const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff"];
+
 /** One file per entry of `parts` (0-based pages). Resolves to the paths written. */
 export function split(source: Source, parts: number[][], outDir: string, stem: string): Promise<string[]> {
   return invoke("split", { source, parts, outDir, stem });

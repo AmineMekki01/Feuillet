@@ -1,12 +1,14 @@
 <script lang="ts">
-  import { renderThumb, type Source } from "./api";
-
   let {
-    source,
-    page,
+    load,
     width,
     rotate = 0,
-  }: { source: Source; page: number; width: number; rotate?: number } = $props();
+  }: {
+    /** Fetches the picture at the given pixel width. */
+    load: (width: number) => Promise<Blob>;
+    width: number;
+    rotate?: number;
+  } = $props();
 
   let frame: HTMLDivElement;
   let url = $state("");
@@ -20,7 +22,7 @@
       ([entry]) => {
         if (!entry.isIntersecting) return;
         seen.disconnect();
-        renderThumb(source, page, width * devicePixelRatio).then(
+        load(width * devicePixelRatio).then(
           (blob) => {
             if (gone) return;
             url = made = URL.createObjectURL(blob);

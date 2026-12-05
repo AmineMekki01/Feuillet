@@ -2,7 +2,7 @@
   import { save } from "@tauri-apps/plugin-dialog";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import {
-    assemble, errorText, fileName, folderOf, isAppError, joinPath, pdfInfo, stem, withPassword,
+    assemble, errorText, fileName, folderOf, isAppError, joinPath, pdfInfo, renderThumb, stem, withPassword,
     type Source,
   } from "../lib/api";
   import DropZone from "../lib/DropZone.svelte";
@@ -77,7 +77,7 @@
       </div>
       <PageGrid bind:items={pages}>
         {#snippet tile(item: GridPage)}
-          <Thumb source={sources[item.source]} page={item.page} width={140} rotate={item.rotate} />
+          <Thumb load={(w) => renderThumb(sources[item.source], item.page, w)} width={140} rotate={item.rotate} />
         {/snippet}
       </PageGrid>
       <p class="soft hint">Drag to reorder. R rotates, Delete removes, Shift-click selects a range.</p>

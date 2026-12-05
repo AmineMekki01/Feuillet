@@ -6,9 +6,12 @@
 
   let {
     items = $bindable(),
+    rotatable = true,
     tile,
   }: {
     items: Item[];
+    /** Whether R turns the selected tiles. */
+    rotatable?: boolean;
     /** Draws the inside of one tile. */
     tile: Snippet<[item: any, index: number]>;
   } = $props();
@@ -83,7 +86,7 @@
     } else if (e.key === " " || e.key === "Enter") {
       e.preventDefault();
       click(index, e);
-    } else if (e.key === "r" || e.key === "R") {
+    } else if (rotatable && (e.key === "r" || e.key === "R")) {
       items = rotateSelected(items, e.shiftKey ? -90 : 90);
     } else if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();

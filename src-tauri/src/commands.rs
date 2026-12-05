@@ -3,6 +3,7 @@ use crate::engine::assemble::PageRef;
 use crate::engine::batch::{run_batch, Done, JobEvent};
 use crate::engine::compress::{compress, Level};
 use crate::engine::error::{Error, Result};
+use crate::engine::images::{flatten_white, images_to_pdf as write_images_pdf, load_upright, PageSize};
 use crate::engine::output::{free_stem, numbered, unique_path};
 use crate::engine::protect::{protect, unlock};
 use crate::engine::render::{to_jpeg, PdfInfo, Renderer};
@@ -48,6 +49,22 @@ pub async fn split(source: Source, parts: Vec<Vec<u32>>, out_dir: PathBuf, stem:
         let count = parts.len();
         let stem = free_stem(&stem, |s| (0..count).any(|i| numbered(&out_dir, s, i, count, "pdf").exists()));
         crate::engine::assemble::split(&source, &parts, &out_dir, &stem)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn images_to_pdf(images: Vec<PathBuf>, size: PageSize, out: PathBuf) -> Result<()> {
+    blocking(move || write_images_pdf(&images, size, &out)).await
+}
+
+/// JPEG preview of an image file, upright, fitting a `width` x `width` square.
+#[tauri::command]
+pub async fn image_thumb(path: PathBuf, width: u32) -> Result<Response> {
+    blocking(move || {
+        let side = width.clamp(1, 2048);
+        let small = flatten_white(&load_upright(&path)?.thumbnail(side, side));
+        Ok(Response::new(to_jpeg(image::DynamicImage::ImageRgb8(small).into_rgba8(), 80)?))
     })
     .await
 }

@@ -1,6 +1,6 @@
 [package]
 name = "feuillet"
-version = "0.2.0"
+version = "0.3.0"
 description = "Offline PDF and image toolkit"
 edition = "2024"
 license = "MIT"
@@ -27,7 +27,6 @@ thiserror = "2"
 pdfium-render = "0.9"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
 qpdf = { version = "0.3", features = ["vendored"] }
-oar-ocr = "0.11"
 heic-rs = "0.1"
 
 [dev-dependencies]
@@ -46,3 +45,18 @@ strip = true
 objc2 = "0.6"
 objc2-foundation = "0.3"
 objc2-vision = "0.3"
+
+# Text recognition (PaddleOCR models run by ONNX Runtime).
+# macOS and Windows link the runtime into the app. On Linux the prebuilt runtime that
+# can be linked needs a very recent system, so there the official Microsoft library is
+# shipped next to the app and loaded when first needed (works from Ubuntu 20.04 on).
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+oar-ocr = "0.11"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+oar-ocr = { version = "0.11", default-features = false, features = ["simd"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Globalization", "Graphics_Imaging", "Media_Ocr", "Storage_Streams"] }
+

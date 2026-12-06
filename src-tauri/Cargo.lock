@@ -1410,7 +1410,7 @@ dependencies = [
 
 [[package]]
 name = "feuillet"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "heic-rs",
  "image",
@@ -1418,6 +1418,7 @@ dependencies = [
  "objc2",
  "objc2-foundation",
  "objc2-vision",
+ "ort",
  "pdfium-render",
  "qpdf",
  "serde",
@@ -1428,6 +1429,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tempfile",
  "thiserror 2.0.21",
+ "windows",
 ]
 
 [[package]]
@@ -3664,6 +3666,7 @@ version = "2.0.0-rc.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "37c87aa7a90b7ff3e0fe36cccd475df8d67f15f07f4d6c370c4b38464232813c"
 dependencies = [
+ "libloading 0.9.1",
  "ndarray",
  "ort-sys",
  "smallvec",

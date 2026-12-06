@@ -29,6 +29,7 @@ pub struct Paddle {
 impl Paddle {
     /// Loads the models from `dir` (see scripts/fetch-ocr.mjs).
     pub fn new(dir: &Path) -> Result<Self> {
+        start_runtime(dir)?;
         let engine = oar_ocr::oarocr::OAROCRBuilder::new(
             dir.join("pp-ocrv5_mobile_det.onnx"),
             dir.join("latin_pp-ocrv5_mobile_rec.onnx"),
@@ -65,6 +66,96 @@ impl Paddle {
             .collect();
         Ok(in_reading_order(lines))
     }
+}
+
+/// Makes ONNX Runtime available. On macOS and Windows it is part of the app already.
+/// On Linux it is a library shipped in `dir`, loaded here the first time it is needed.
+fn start_runtime(dir: &Path) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        static LOADED: std::sync::OnceLock<std::result::Result<(), String>> = std::sync::OnceLock::new();
+        LOADED
+            .get_or_init(|| {
+                // Loading is all we need; the recognition library sets the runtime up itself.
+                ort::init_from(dir.join("libonnxruntime.so")).map(drop).map_err(|e| {
+                    format!("Could not load the text recognition runtime from {}: {e}", dir.display())
+                })
+            })
+            .clone()
+            .map_err(Error::Other)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = dir;
+        Ok(())
+    }
+}
+
+/// Whether this system has text recognition of its own that we can use.
+pub fn system_available() -> bool {
+    #[cfg(target_os = "macos")]
+    return true;
+    // Windows only has it if a recognition language is installed for this user.
+    #[cfg(windows)]
+    return windows::Media::Ocr::OcrEngine::TryCreateFromUserProfileLanguages().is_ok();
+    #[cfg(not(any(target_os = "macos", windows)))]
+    return false;
+}
+
+/// The text recognition built into Windows.
+#[cfg(windows)]
+pub fn read_with_system(image: &RgbImage) -> Result<Vec<Line>> {
+    use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
+    use windows::Media::Ocr::OcrEngine;
+    use windows::Storage::Streams::DataWriter;
+
+    let failed = |e: windows::core::Error| Error::Other(format!("Text recognition failed: {}", e.message()));
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages()
+        .map_err(|_| Error::Other("Windows has no text recognition language installed".into()))?;
+
+    // Windows refuses images above a certain size; shrink the page to fit if needed.
+    let limit = OcrEngine::MaxImageDimension().map_err(failed)?;
+    let longest = image.width().max(image.height());
+    let image = if longest > limit {
+        let scaled = |side: u32| (u64::from(side) * u64::from(limit) / u64::from(longest)).max(1) as u32;
+        image::imageops::resize(image, scaled(image.width()), scaled(image.height()), image::imageops::FilterType::Triangle)
+    } else {
+        image.clone()
+    };
+    let (width, height) = (image.width(), image.height());
+
+    // The engine wants BGRA pixels in a system buffer.
+    let bgra: Vec<u8> = image.pixels().flat_map(|p| [p.0[2], p.0[1], p.0[0], 255]).collect();
+    let writer = DataWriter::new().map_err(failed)?;
+    writer.WriteBytes(&bgra).map_err(failed)?;
+    let buffer = writer.DetachBuffer().map_err(failed)?;
+    let bitmap = SoftwareBitmap::CreateCopyFromBuffer(&buffer, BitmapPixelFormat::Bgra8, width as i32, height as i32)
+        .map_err(failed)?;
+
+    let found = engine.RecognizeAsync(&bitmap).map_err(failed)?.join().map_err(failed)?;
+    let mut lines = Vec::new();
+    for line in found.Lines().map_err(failed)? {
+        let text = line.Text().map_err(failed)?.to_string();
+        // A line has no box of its own: take the area covered by its words.
+        let (mut left, mut top, mut right, mut bottom) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for word in line.Words().map_err(failed)? {
+            let b = word.BoundingRect().map_err(failed)?;
+            left = left.min(b.X);
+            top = top.min(b.Y);
+            right = right.max(b.X + b.Width);
+            bottom = bottom.max(b.Y + b.Height);
+        }
+        if !text.trim().is_empty() && right > left && bottom > top {
+            lines.push(Line {
+                text: text.trim().to_string(),
+                x: f64::from(left) / f64::from(width),
+                y: f64::from(top) / f64::from(height),
+                w: f64::from(right - left) / f64::from(width),
+                h: f64::from(bottom - top) / f64::from(height),
+            });
+        }
+    }
+    Ok(in_reading_order(lines))
 }
 
 /// The text recognition built into macOS (Apple Vision).
@@ -143,9 +234,9 @@ impl Engines {
                 .as_ref()
                 .map_err(|e| Error::Other(e.clone()))?
                 .read(image),
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", windows))]
             NativeEngine::System => read_with_system(&image),
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(not(any(target_os = "macos", windows)))]
             NativeEngine::System => Err(Error::Other("This system has no built-in text recognition".into())),
         }
     }
@@ -251,6 +342,31 @@ mod tests {
     fn system_engine_reads_printed_text_and_places_it() {
         let dir = tempfile::tempdir().unwrap();
         assert_reads_the_scan(&read_with_system(&scan(dir.path())).unwrap());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_engine_reads_printed_text_when_a_language_is_installed() {
+        if !system_available() {
+            eprintln!("skipped: this Windows has no recognition language installed");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let lines = read_with_system(&scan(dir.path())).unwrap();
+        let all = lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join(" / ");
+        assert!(all.contains("Invoice") && all.contains("2026") && all.contains("1450"), "{all}");
+        // The first line was drawn about a fifth of the way down the page.
+        assert!(lines[0].y > 0.12 && lines[0].y < 0.30 && lines[0].w > 0.4, "{:?}", lines[0]);
+    }
+
+    #[test]
+    fn system_engine_is_reported_where_it_exists() {
+        if cfg!(target_os = "macos") {
+            assert!(system_available());
+        }
+        if cfg!(target_os = "linux") {
+            assert!(!system_available());
+        }
     }
 
     #[test]

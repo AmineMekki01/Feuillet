@@ -111,7 +111,7 @@ pub type SharedEngines = Arc<Engines>;
 /// Engines this build offers, best first.
 #[tauri::command]
 pub fn ocr_engines() -> Vec<&'static str> {
-    if cfg!(target_os = "macos") {
+    if ocr::system_available() {
         vec!["System", "Paddle", "Tesseract"]
     } else {
         vec!["Paddle", "Tesseract"]

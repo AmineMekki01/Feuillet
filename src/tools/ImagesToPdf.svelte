@@ -3,6 +3,7 @@
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { errorText, fileName, folderOf, IMAGE_EXTENSIONS, imagesToPdf, imageThumb, joinPath, stem, type PageSize } from "../lib/api";
   import DropZone from "../lib/DropZone.svelte";
+  import { count, t } from "../lib/i18n.svelte";
   import PageGrid from "../lib/PageGrid.svelte";
   import Thumb from "../lib/Thumb.svelte";
 
@@ -45,21 +46,21 @@
 <section class="tool">
   <div class="work">
     {#if items.length === 0}
-      <DropZone accept={IMAGE_EXTENSIONS} label="images" onfiles={add} />
+      <DropZone accept={IMAGE_EXTENSIONS} label={t("images")} onfiles={add} />
     {:else}
       <div class="row bar">
-        <button onclick={() => (items = items.filter((i) => !i.selected))} disabled={!selected.length}>Remove</button>
-        <button class="quiet" onclick={() => ((items = []), (saved = ""))}>Clear</button>
+        <button onclick={() => (items = items.filter((i) => !i.selected))} disabled={!selected.length}>{t("Remove")}</button>
+        <button class="quiet" onclick={() => ((items = []), (saved = ""))}>{t("Clear")}</button>
         <span class="grow"></span>
-        <span class="soft">{items.length} {items.length === 1 ? "image" : "images"}, one page each</span>
+        <span class="soft">{t("{images}, one page each", { images: count(items.length, "{n} image", "{n} images") })}</span>
       </div>
       <PageGrid bind:items rotatable={false}>
         {#snippet tile(item: Item)}
           <Thumb load={(w) => imageThumb(item.path, w)} width={140} />
         {/snippet}
       </PageGrid>
-      <p class="soft hint">Drag to set the page order. Delete removes the selected images.</p>
-      <DropZone accept={IMAGE_EXTENSIONS} label="images" compact onfiles={add} />
+      <p class="soft hint">{t("Drag to set the page order. Delete removes the selected images.")}</p>
+      <DropZone accept={IMAGE_EXTENSIONS} label={t("images")} compact onfiles={add} />
     {/if}
     {#if problem}<p class="error" role="alert">{problem}</p>{/if}
   </div>
@@ -67,17 +68,17 @@
   {#if items.length}
     <div class="actions row">
       <fieldset class="row">
-        <span class="soft">Page size</span>
+        <span class="soft">{t("Page size")}</span>
         <label class="choice"><input type="radio" bind:group={size} value="A4" /> A4</label>
         <label class="choice"><input type="radio" bind:group={size} value="Letter" /> Letter</label>
-        <label class="choice"><input type="radio" bind:group={size} value="Fit" /> Same as each image</label>
+        <label class="choice"><input type="radio" bind:group={size} value="Fit" /> {t("Same as each image")}</label>
       </fieldset>
       <span class="grow"></span>
       {#if saved}
-        <span class="ok">Saved {fileName(saved)}</span>
-        <button onclick={() => revealItemInDir(saved)}>Show in folder</button>
+        <span class="ok">{t("Saved {name}", { name: fileName(saved) })}</span>
+        <button onclick={() => revealItemInDir(saved)}>{t("Show in folder")}</button>
       {/if}
-      <button class="primary" onclick={write} disabled={busy}>{busy ? "Saving…" : "Save PDF"}</button>
+      <button class="primary" onclick={write} disabled={busy}>{busy ? t("Saving…") : t("Save PDF")}</button>
     </div>
   {/if}
 </section>

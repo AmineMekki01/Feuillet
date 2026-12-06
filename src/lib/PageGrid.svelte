@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { t } from "./i18n.svelte";
   import { moveSelected, rotateSelected, selectRange } from "./grid";
 
   type Item = { id: number; selected: boolean; rotate: number; source: number };
@@ -99,7 +100,7 @@
   }
 </script>
 
-<ul class="grid" bind:this={grid} role="listbox" aria-multiselectable="true" aria-label="Pages">
+<ul class="grid" bind:this={grid} role="listbox" aria-multiselectable="true" aria-label={t("Pages")}>
   {#each items as item, index (item.id)}
     <li
       role="option"

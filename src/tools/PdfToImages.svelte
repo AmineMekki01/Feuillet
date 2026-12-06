@@ -3,6 +3,7 @@
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { errorText, fileName, folderOf, isAppError, pdfInfo, pdfToImages, stem, withPassword, type Source } from "../lib/api";
   import DropZone from "../lib/DropZone.svelte";
+  import { count, t } from "../lib/i18n.svelte";
   import { parseRanges } from "../lib/ranges";
 
   let source = $state<Source | null>(null);
@@ -60,39 +61,39 @@
 <section class="tool">
   <div class="work">
     {#if !source}
-      <DropZone accept={["pdf"]} multiple={false} label="a PDF file" onfiles={load} />
+      <DropZone accept={["pdf"]} multiple={false} label={t("a PDF file")} onfiles={load} />
     {:else}
-      <p><strong>{fileName(source.path)}</strong> <span class="soft">{total} {total === 1 ? "page" : "pages"}</span>
-        <button class="quiet" onclick={() => (source = null)} disabled={busy}>Choose another</button></p>
+      <p><strong>{fileName(source.path)}</strong> <span class="soft">{count(total, "{n} page", "{n} pages")}</span>
+        <button class="quiet" onclick={() => (source = null)} disabled={busy}>{t("Choose another")}</button></p>
 
       <fieldset class="row">
-        <span class="soft">Format</span>
-        <label class="choice"><input type="radio" bind:group={format} value="Png" /> PNG <span class="soft">sharp text</span></label>
-        <label class="choice"><input type="radio" bind:group={format} value="Jpeg" /> JPEG <span class="soft">smaller files</span></label>
+        <span class="soft">{t("Format")}</span>
+        <label class="choice"><input type="radio" bind:group={format} value="Png" /> PNG <span class="soft">{t("sharp text")}</span></label>
+        <label class="choice"><input type="radio" bind:group={format} value="Jpeg" /> JPEG <span class="soft">{t("smaller files")}</span></label>
       </fieldset>
       <fieldset class="row">
-        <span class="soft">Quality</span>
-        <label class="choice"><input type="radio" bind:group={dpi} value={72} /> Screen</label>
-        <label class="choice"><input type="radio" bind:group={dpi} value={150} /> Good</label>
-        <label class="choice"><input type="radio" bind:group={dpi} value={300} /> Print</label>
+        <span class="soft">{t("Quality")}</span>
+        <label class="choice"><input type="radio" bind:group={dpi} value={72} /> {t("Screen")}</label>
+        <label class="choice"><input type="radio" bind:group={dpi} value={150} /> {t("Good")}</label>
+        <label class="choice"><input type="radio" bind:group={dpi} value={300} /> {t("Print")}</label>
       </fieldset>
       <fieldset class="row">
-        <span class="soft">Pages</span>
-        <label class="choice"><input type="radio" bind:group={which} value="all" /> All</label>
-        <label class="choice"><input type="radio" bind:group={which} value="some" /> Only</label>
-        <input type="text" bind:value={text} placeholder="1-3,5" aria-label="Pages to save" disabled={which === "all"} />
+        <span class="soft">{t("Pages")}</span>
+        <label class="choice"><input type="radio" bind:group={which} value="all" /> {t("All")}</label>
+        <label class="choice"><input type="radio" bind:group={which} value="some" /> {t("Only")}</label>
+        <input type="text" bind:value={text} placeholder="1-3,5" aria-label={t("Pages to save")} disabled={which === "all"} />
         {#if "error" in chosen && text.trim()}<span class="error" role="status">{chosen.error}</span>{/if}
       </fieldset>
 
-      <p class="row"><span class="soft">Save in</span> <span class="path">{outDir}</span>
-        <button onclick={chooseFolder} disabled={busy}>Choose folder</button></p>
+      <p class="row"><span class="soft">{t("Save in")}</span> <span class="path">{outDir}</span>
+        <button onclick={chooseFolder} disabled={busy}>{t("Choose folder")}</button></p>
 
       {#if busy}
-        <progress value={progress.done} max={progress.total} aria-label="Pages saved"></progress>
-        <p class="soft" role="status">Page {progress.done} of {progress.total}</p>
+        <progress value={progress.done} max={progress.total} aria-label={t("Pages saved")}></progress>
+        <p class="soft" role="status">{t("Page {done} of {total}", { done: progress.done, total: progress.total })}</p>
       {/if}
       {#if written.length}
-        <p class="ok">Saved {written.length} {written.length === 1 ? "image" : "images"}, starting with {fileName(written[0])}</p>
+        <p class="ok">{t("Saved {images}, starting with {name}", { images: count(written.length, "{n} image", "{n} images"), name: fileName(written[0]) })}</p>
       {/if}
     {/if}
     {#if problem}<p class="error" role="alert">{problem}</p>{/if}
@@ -100,9 +101,9 @@
 
   {#if source}
     <div class="actions row">
-      {#if written.length}<button onclick={() => revealItemInDir(written[0])}>Show in folder</button>{/if}
+      {#if written.length}<button onclick={() => revealItemInDir(written[0])}>{t("Show in folder")}</button>{/if}
       <span class="grow"></span>
-      <button class="primary" onclick={run} disabled={busy || !("pages" in chosen)}>{busy ? "Saving…" : "Save images"}</button>
+      <button class="primary" onclick={run} disabled={busy || !("pages" in chosen)}>{busy ? t("Saving…") : t("Save images")}</button>
     </div>
   {/if}
 </section>

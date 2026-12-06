@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getVersion } from "@tauri-apps/api/app";
   import type { Component } from "svelte";
+  import { language, m, setLanguage, t } from "./lib/i18n.svelte";
   import PasswordDialog from "./lib/PasswordDialog.svelte";
   import ToolIcon from "./lib/ToolIcon.svelte";
   import Compress from "./tools/Compress.svelte";
@@ -15,15 +16,15 @@
 
   type Tool = { id: string; name: string; blurb: string; component: Component };
   const tools: Tool[] = [
-    { id: "organize", name: "Organize", blurb: "Merge files, reorder, rotate, delete or pull out pages.", component: Organize },
-    { id: "split", name: "Split", blurb: "Cut one PDF into several files.", component: Split },
-    { id: "compress", name: "Compress", blurb: "Make PDFs smaller by shrinking their photos and scans.", component: Compress },
-    { id: "ocr", name: "Make searchable (OCR)", blurb: "Read the text in scanned PDFs so you can search and copy it.", component: Ocr },
-    { id: "stamp", name: "Watermark and numbers", blurb: "Stamp a watermark or page numbers on every page.", component: Stamp },
-    { id: "protect", name: "Protect", blurb: "Add a password, or remove one you know.", component: Protect },
-    { id: "images-to-pdf", name: "Images to PDF", blurb: "Put photos or scans into one PDF.", component: ImagesToPdf },
-    { id: "pdf-to-images", name: "PDF to images", blurb: "Save pages as PNG or JPEG pictures.", component: PdfToImages },
-    { id: "convert-images", name: "Convert images", blurb: "Change format or size of many images at once.", component: ConvertImages },
+    { id: "organize", name: m("Organize"), blurb: m("Merge files, reorder, rotate, delete or pull out pages."), component: Organize },
+    { id: "split", name: m("Split"), blurb: m("Cut one PDF into several files."), component: Split },
+    { id: "compress", name: m("Compress"), blurb: m("Make PDFs smaller by shrinking their photos and scans."), component: Compress },
+    { id: "ocr", name: m("Make searchable (OCR)"), blurb: m("Read the text in scanned PDFs so you can search and copy it."), component: Ocr },
+    { id: "stamp", name: m("Watermark and numbers"), blurb: m("Stamp a watermark or page numbers on every page."), component: Stamp },
+    { id: "protect", name: m("Protect"), blurb: m("Add a password, or remove one you know."), component: Protect },
+    { id: "images-to-pdf", name: m("Images to PDF"), blurb: m("Put photos or scans into one PDF."), component: ImagesToPdf },
+    { id: "pdf-to-images", name: m("PDF to images"), blurb: m("Save pages as PNG or JPEG pictures."), component: PdfToImages },
+    { id: "convert-images", name: m("Convert images"), blurb: m("Change format or size of many images at once."), component: ConvertImages },
   ];
 
   let current = $state<string | null>(null);
@@ -35,43 +36,47 @@
     notices ||= (await import("../THIRD-PARTY-NOTICES.md?raw")).default;
     licenses.showModal();
   }
-  const tool = $derived(tools.find((t) => t.id === current));
+  const tool = $derived(tools.find((candidate) => candidate.id === current));
 </script>
 
 {#if tool}
   <header class="bar">
-    <button class="quiet" onclick={() => (current = null)}>‹ All tools</button>
-    <h1>{tool.name}</h1>
+    <button class="quiet" onclick={() => (current = null)}>{t("‹ All tools")}</button>
+    <h1>{t(tool.name)}</h1>
   </header>
   <tool.component />
 {:else}
   <main class="home">
     <h1>Feuillet</h1>
-    <p class="soft">Work on PDFs and images. Nothing leaves this computer.</p>
+    <p class="soft">{t("Work on PDFs and images. Nothing leaves this computer.")}</p>
     <ul>
-      {#each tools as t (t.id)}
+      {#each tools as tool (tool.id)}
         <li>
-          <button class="card" onclick={() => (current = t.id)}>
-            <ToolIcon id={t.id} />
-            <strong>{t.name}</strong>
-            <span class="soft">{t.blurb}</span>
+          <button class="card" onclick={() => (current = tool.id)}>
+            <ToolIcon id={tool.id} />
+            <strong>{t(tool.name)}</strong>
+            <span class="soft">{t(tool.blurb)}</span>
           </button>
         </li>
       {/each}
     </ul>
     <footer class="soft">
-      Feuillet {#await getVersion() then version}{version}{/await}. It never connects to the internet: your files stay on
-      this computer.
-      <button class="quiet" onclick={showLicenses}>Open-source licenses</button>
+      {#await getVersion() then version}
+        {t("Feuillet {version}. It never connects to the internet: your files stay on this computer.", { version })}
+      {/await}
+      <button class="quiet" onclick={showLicenses}>{t("Open-source licenses")}</button>
+      <button class="quiet" onclick={() => setLanguage(language.current === "fr" ? "en" : "fr")}>
+        {language.current === "fr" ? "English" : "Français"}
+      </button>
     </footer>
   </main>
 {/if}
 
 <dialog class="licenses" bind:this={licenses}>
   <div class="row">
-    <h2>Open-source licenses</h2>
+    <h2>{t("Open-source licenses")}</h2>
     <span class="grow"></span>
-    <button onclick={() => licenses.close()}>Close</button>
+    <button onclick={() => licenses.close()}>{t("Close")}</button>
   </div>
   <pre>{notices}</pre>
 </dialog>

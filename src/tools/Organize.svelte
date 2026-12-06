@@ -6,6 +6,7 @@
     type Source,
   } from "../lib/api";
   import DropZone from "../lib/DropZone.svelte";
+  import { count, t } from "../lib/i18n.svelte";
   import { rotateSelected, type GridPage } from "../lib/grid";
   import PageGrid from "../lib/PageGrid.svelte";
   import Thumb from "../lib/Thumb.svelte";
@@ -50,7 +51,7 @@
     } catch (e) {
       problems = [
         isAppError(e) && e.kind === "OutputIsInput"
-          ? "Choose a different name: this would overwrite one of the files you opened."
+          ? t("Choose a different name: this would overwrite one of the files you opened.")
           : errorText(e),
       ];
     } finally {
@@ -62,17 +63,17 @@
 <section class="tool">
   <div class="work">
     {#if pages.length === 0}
-      <DropZone accept={["pdf"]} label="PDF files" onfiles={add} />
+      <DropZone accept={["pdf"]} label={t("PDF files")} onfiles={add} />
     {:else}
       <div class="row bar">
-        <button onclick={() => (pages = rotateSelected(pages, -90))} disabled={!selected.length}>Rotate left</button>
-        <button onclick={() => (pages = rotateSelected(pages, 90))} disabled={!selected.length}>Rotate right</button>
-        <button onclick={() => (pages = pages.filter((p) => !p.selected))} disabled={!selected.length}>Delete</button>
-        <button onclick={() => (pages = pages.map((p) => ({ ...p, selected: true })))}>Select all</button>
-        <button class="quiet" onclick={() => ((pages = []), (sources = []), (saved = ""))}>Clear</button>
+        <button onclick={() => (pages = rotateSelected(pages, -90))} disabled={!selected.length}>{t("Rotate left")}</button>
+        <button onclick={() => (pages = rotateSelected(pages, 90))} disabled={!selected.length}>{t("Rotate right")}</button>
+        <button onclick={() => (pages = pages.filter((p) => !p.selected))} disabled={!selected.length}>{t("Delete")}</button>
+        <button onclick={() => (pages = pages.map((p) => ({ ...p, selected: true })))}>{t("Select all")}</button>
+        <button class="quiet" onclick={() => ((pages = []), (sources = []), (saved = ""))}>{t("Clear")}</button>
         <span class="grow"></span>
         <span class="soft">
-          {pages.length} {pages.length === 1 ? "page" : "pages"} from {fileCount} {fileCount === 1 ? "file" : "files"}{selected.length ? `, ${selected.length} selected` : ""}
+          {t("{pages} from {files}", { pages: count(pages.length, "{n} page", "{n} pages"), files: count(fileCount, "{n} file", "{n} files") })}{selected.length ? t(", {n} selected", { n: selected.length }) : ""}
         </span>
       </div>
       <PageGrid bind:items={pages}>
@@ -80,8 +81,8 @@
           <Thumb load={(w) => renderThumb(sources[item.source], item.page, w)} width={140} rotate={item.rotate} />
         {/snippet}
       </PageGrid>
-      <p class="soft hint">Drag to reorder. R rotates, Delete removes, Shift-click selects a range.</p>
-      <DropZone accept={["pdf"]} label="PDF files" compact onfiles={add} />
+      <p class="soft hint">{t("Drag to reorder. R rotates, Delete removes, Shift-click selects a range.")}</p>
+      <DropZone accept={["pdf"]} label={t("PDF files")} compact onfiles={add} />
     {/if}
     {#each problems as problem}<p class="error" role="alert">{problem}</p>{/each}
   </div>
@@ -89,14 +90,14 @@
   {#if pages.length}
     <div class="actions row">
       {#if saved}
-        <span class="ok">Saved {fileName(saved)}</span>
-        <button onclick={() => revealItemInDir(saved)}>Show in folder</button>
+        <span class="ok">{t("Saved {name}", { name: fileName(saved) })}</span>
+        <button onclick={() => revealItemInDir(saved)}>{t("Show in folder")}</button>
       {/if}
       <span class="grow"></span>
       {#if selected.length}
-        <button onclick={() => write(selected)} disabled={busy}>Save selected pages</button>
+        <button onclick={() => write(selected)} disabled={busy}>{t("Save selected pages")}</button>
       {/if}
-      <button class="primary" onclick={() => write(pages)} disabled={busy}>{busy ? "Saving…" : "Save PDF"}</button>
+      <button class="primary" onclick={() => write(pages)} disabled={busy}>{busy ? t("Saving…") : t("Save PDF")}</button>
     </div>
   {/if}
 </section>

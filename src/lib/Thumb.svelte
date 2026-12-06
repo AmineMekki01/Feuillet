@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
+
   let {
     load,
     width,
@@ -46,7 +48,7 @@
   {#if url}
     <img src={url} alt="" draggable="false" style:transform="rotate({rotate}deg)" />
   {:else if failed}
-    <span class="soft">No preview</span>
+    <span class="soft">{t("No preview")}</span>
   {/if}
 </div>
 

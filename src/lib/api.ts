@@ -1,5 +1,6 @@
 // The only module that talks to the Rust side.
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { t } from "./i18n.svelte";
 
 export type Source = { path: string; password?: string };
 export type PageInfo = { width: number; height: number; rotation: number };
@@ -149,7 +150,25 @@ export function isAppError(e: unknown): e is AppError {
 
 /** Text to show a person for anything a command threw. */
 export function errorText(e: unknown): string {
-  return isAppError(e) ? e.message : String(e);
+  if (!isAppError(e)) return String(e);
+  const name = e.path ? fileName(e.path) : "";
+  switch (e.kind) {
+    case "NeedsPassword":
+      return t("{name} needs a password", { name });
+    case "WrongPassword":
+      return t("Wrong password for {name}", { name });
+    case "NotAPdf":
+      return t("{name} is not a readable PDF", { name });
+    case "NotAnImage":
+      return t("{name} is not a readable image", { name });
+    case "OutputIsInput":
+      return t("This would overwrite {name}, a file you opened. Choose a different name or folder.", { name });
+    case "Empty":
+      return t("Nothing to write");
+    default:
+      // Rarer messages come from the Rust side as they are, in English.
+      return e.message;
+  }
 }
 
 export function fileName(path: string): string {

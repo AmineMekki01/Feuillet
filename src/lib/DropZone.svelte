@@ -2,6 +2,7 @@
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { open } from "@tauri-apps/plugin-dialog";
   import { extension } from "./api";
+  import { t } from "./i18n.svelte";
 
   let {
     accept,
@@ -13,7 +14,7 @@
     /** Lowercase extensions without the dot. */
     accept: string[];
     multiple?: boolean;
-    /** What to drop, e.g. "PDF files". */
+    /** What to drop, already translated, e.g. "PDF files". */
     label: string;
     /** A slim strip instead of the big empty-state target. */
     compact?: boolean;
@@ -25,7 +26,7 @@
 
   function take(paths: string[]) {
     const good = paths.filter((p) => accept.includes(extension(p)));
-    notice = good.length ? "" : `None of those are ${label}.`;
+    notice = good.length ? "" : t("None of those files can be used here.");
     if (good.length) onfiles(multiple ? good : good.slice(0, 1));
   }
 
@@ -45,8 +46,8 @@
 </script>
 
 <div class="zone" class:over class:compact>
-  <p>{compact ? `Drop more ${label} anywhere` : `Drop ${label} here`}</p>
-  <button onclick={choose}>{multiple ? "Choose files" : "Choose a file"}</button>
+  <p>{compact ? t("Drop more files anywhere") : t("Drop {label} here", { label })}</p>
+  <button onclick={choose}>{multiple ? t("Choose files") : t("Choose a file")}</button>
   {#if notice}<p class="error" role="status">{notice}</p>{/if}
 </div>
 

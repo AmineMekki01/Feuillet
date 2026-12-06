@@ -84,6 +84,16 @@ export function convertImagesBatch(images: string[], opts: ConvertOptions, outDi
   return batch("convert_images_batch", { images, opts, outDir }, onEvent);
 }
 
+export type StampPosition = "BottomCenter" | "BottomRight" | "BottomLeft" | "TopCenter" | "TopRight" | "TopLeft";
+export type Stamp =
+  | { kind: "Watermark"; text: string }
+  | { kind: "PageNumbers"; position: StampPosition; format: "Number" | "NumberOfTotal" | "PageOfTotal"; first: number };
+
+/** Draws a watermark or page numbers on every page of each file. */
+export function stampBatch(sources: Source[], stampWith: Stamp, outDir: string, onEvent: (e: JobEvent) => void) {
+  return batch("stamp_batch", { sources, stampWith, outDir }, onEvent);
+}
+
 export type CompressLevel = "Light" | "Balanced" | "Strong";
 
 export function compressBatch(sources: Source[], level: CompressLevel, outDir: string, onEvent: (e: JobEvent) => void) {

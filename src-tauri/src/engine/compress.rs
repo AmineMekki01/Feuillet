@@ -1,10 +1,10 @@
-//! Making PDFs smaller by recompressing the photos inside them.
+//! Making PDFs smaller by recompressing the photos and scans inside them.
 use super::error::{Error, Result};
 use super::output::write_atomic;
 use super::source::{inherited, open, Source};
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
-use image::{ColorType, ImageFormat};
+use image::{ColorType, DynamicImage, GrayImage, ImageFormat, RgbImage};
 use qpdf::{
     ObjectStreamMode, QPdf, QPdfArray, QPdfDictionary, QPdfObject, QPdfObjectLike, QPdfObjectType, QPdfScalar,
     QPdfStream, StreamDecodeLevel,
@@ -118,13 +118,39 @@ fn name(dict: &QPdfDictionary, key: &str) -> Option<String> {
     dict.get(key).filter(|v| v.get_type() == QPdfObjectType::Name).map(|v| v.as_name())
 }
 
-/// Re-encodes one image smaller, if it is a kind we handle and the result is worth it.
-/// Returns None (leaving the image byte-for-byte alone) otherwise.
-// ponytail: only plain 8-bit RGB/Gray JPEG images are recompressed. Flate-encoded images
-// (screenshots, scans saved as PNG) are untouched; add a Flate -> JPEG path if results
-// disappoint on scanned documents.
+/// Images larger than this are skipped rather than decoded into memory.
+const MAX_PIXELS: u64 = 100_000_000;
+
+/// 1 for grey, 3 for RGB, None for anything else. `[/ICCBased profile]` counts by the
+/// profile's channel count; the entry itself is never changed.
+fn channels(dict: &QPdfDictionary) -> Option<u64> {
+    let space = dict.get("/ColorSpace")?;
+    match space.get_type() {
+        QPdfObjectType::Name => match space.as_name().as_str() {
+            "/DeviceRGB" => Some(3),
+            "/DeviceGray" => Some(1),
+            _ => None,
+        },
+        QPdfObjectType::Array => {
+            let parts = QPdfArray::from(space);
+            let kind = parts.get(0).filter(|k| parts.len() == 2 && k.get_type() == QPdfObjectType::Name)?;
+            let profile = parts.get(1).filter(|p| p.get_type() == QPdfObjectType::Stream)?;
+            let n = QPdfStream::from(profile).get_dictionary().get("/N").map(|n| QPdfScalar::from(n).as_i64())?;
+            (kind.as_name() == "/ICCBased" && (n == 1 || n == 3)).then_some(n as u64)
+        }
+        _ => None,
+    }
+}
+
+/// Re-encodes one image as a smaller JPEG, if it is a kind we handle and the result is
+/// worth it. Returns None (leaving the image byte-for-byte alone) otherwise.
+///
+/// Handled: 8-bit grey or RGB images stored as JPEG or as Flate (how scanners and
+/// screenshots usually end up in a PDF). Left alone: 1-bit and indexed images, CMYK,
+/// masks, and images with a /Decode array.
 fn recompress(pdf: &QPdf, image: &QPdfStream, quality: u8, max_side: u32) -> Option<()> {
     let dict = image.get_dictionary();
+    let int = |key: &str| dict.get(key).map(|v| QPdfScalar::from(v).as_i64());
     let filter = dict.get("/Filter")?;
     let filter = match filter.get_type() {
         QPdfObjectType::Name => filter.as_name(),
@@ -135,22 +161,39 @@ fn recompress(pdf: &QPdf, image: &QPdfStream, quality: u8, max_side: u32) -> Opt
         }
         _ => return None,
     };
-    let bits = dict.get("/BitsPerComponent").map(|b| QPdfScalar::from(b).as_i64());
     let is_mask = dict.get("/ImageMask").is_some_and(|m| m.as_bool());
-    if filter != "/DCTDecode" || bits != Some(8) || is_mask || dict.has("/Decode") || dict.has("/DecodeParms") {
+    if int("/BitsPerComponent") != Some(8) || is_mask || dict.has("/Decode") {
         return None;
     }
-    let expected = match name(&dict, "/ColorSpace")?.as_str() {
-        "/DeviceRGB" => ColorType::Rgb8,
-        "/DeviceGray" => ColorType::L8,
+    let channels = channels(&dict)?;
+    let stored = image.get_data(StreamDecodeLevel::None).ok()?;
+
+    let decoded = match filter.as_str() {
+        "/DCTDecode" if !dict.has("/DecodeParms") => {
+            let decoded = image::load_from_memory_with_format(&stored, ImageFormat::Jpeg).ok()?;
+            let expected = if channels == 1 { ColorType::L8 } else { ColorType::Rgb8 };
+            (decoded.color() == expected).then_some(decoded)?
+        }
+        "/FlateDecode" => {
+            let width = u32::try_from(int("/Width")?).ok()?;
+            let height = u32::try_from(int("/Height")?).ok()?;
+            if u64::from(width) * u64::from(height) > MAX_PIXELS {
+                return None;
+            }
+            // qpdf undoes the Flate compression (and any PNG predictor) for us.
+            let samples = image.get_data(StreamDecodeLevel::Generalized).ok()?.to_vec();
+            if samples.len() as u64 != u64::from(width) * u64::from(height) * channels {
+                return None;
+            }
+            if channels == 1 {
+                DynamicImage::ImageLuma8(GrayImage::from_raw(width, height, samples)?)
+            } else {
+                DynamicImage::ImageRgb8(RgbImage::from_raw(width, height, samples)?)
+            }
+        }
         _ => return None,
     };
 
-    let raw = image.get_data(StreamDecodeLevel::None).ok()?;
-    let decoded = image::load_from_memory_with_format(&raw, ImageFormat::Jpeg).ok()?;
-    if decoded.color() != expected {
-        return None;
-    }
     let smaller = if decoded.width().max(decoded.height()) > max_side {
         decoded.resize(max_side, max_side, FilterType::Lanczos3)
     } else {
@@ -158,11 +201,13 @@ fn recompress(pdf: &QPdf, image: &QPdfStream, quality: u8, max_side: u32) -> Opt
     };
     let mut bytes = Vec::new();
     JpegEncoder::new_with_quality(&mut bytes, quality).encode_image(&smaller).ok()?;
-    // Re-encoding loses a little quality every time, so only do it for a real saving (10%).
-    if bytes.len() * 10 >= raw.len() * 9 {
+    // Re-encoding loses a little quality every time, so only do it for a real saving
+    // (10%). This also keeps flat graphics lossless, where a JPEG would be bigger.
+    if bytes.len() * 10 >= stored.len() * 9 {
         return None;
     }
     image.replace_data(&bytes, pdf.new_name("/DCTDecode"), pdf.new_null());
+    dict.remove("/DecodeParms");
     dict.set("/Width", pdf.new_integer(smaller.width().into()));
     dict.set("/Height", pdf.new_integer(smaller.height().into()));
     Some(())
@@ -333,5 +378,115 @@ mod tests {
         // Noise averages to grey; a failed image draw would leave the page white.
         let p = img.get_pixel(50, 50).0;
         assert!(p[0] < 230 && p[1] < 230 && p[2] < 230, "{p:?}");
+    }
+
+    /// (filter name, /Width, /Height, /ColorSpace as written) of the only image in the file.
+    fn only_image(path: &Path) -> (String, i64, i64, String) {
+        let pdf = open(&Source::plain(path)).unwrap();
+        let mut seen = Vec::new();
+        for_each_image(&pdf, &mut |image| {
+            let dict = image.get_dictionary();
+            let int = |key| QPdfScalar::from(dict.get(key).unwrap()).as_i64();
+            let filter = dict.get("/Filter").map_or(String::new(), |f| f.to_string());
+            seen.push((filter, int("/Width"), int("/Height"), dict.get("/ColorSpace").unwrap().to_string()));
+        })
+        .unwrap();
+        assert_eq!(seen.len(), 1);
+        seen.remove(0)
+    }
+
+    #[test]
+    fn scanned_colour_image_becomes_a_smaller_jpeg() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = QPdf::empty();
+        add_page_showing(&pdf, &[&raw_xobject(&pdf, &noise(2000, 1500, 3), 2000, 1500, 8, "/DeviceRGB")]);
+        let src = save(&pdf, dir.path(), "scan.pdf");
+        let out = dir.path().join("out.pdf");
+        let done = compress(&src, Level::Balanced, &out).unwrap();
+        assert!(done.written && done.bytes_out < done.bytes_in / 2, "{done:?}");
+        let (filter, w, h, space) = only_image(&out);
+        assert_eq!((filter.as_str(), w, h, space.as_str()), ("/DCTDecode", 1600, 1200, "/DeviceRGB"));
+        let p = crate::engine::render::test_renderer().page_image(&Source::plain(&out), 0, 100).unwrap().get_pixel(50, 50).0;
+        assert!(p[0] < 230 && p[1] < 230 && p[2] < 230, "image no longer draws: {p:?}");
+    }
+
+    #[test]
+    fn scanned_grey_image_becomes_a_smaller_jpeg() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = QPdf::empty();
+        add_page_showing(&pdf, &[&raw_xobject(&pdf, &noise(1200, 900, 1), 1200, 900, 8, "/DeviceGray")]);
+        let src = save(&pdf, dir.path(), "scan.pdf");
+        let out = dir.path().join("out.pdf");
+        assert!(compress(&src, Level::Strong, &out).unwrap().written);
+        let (filter, w, h, space) = only_image(&out);
+        assert_eq!((filter.as_str(), w, h, space.as_str()), ("/DCTDecode", 1000, 750, "/DeviceGray"));
+    }
+
+    #[test]
+    fn colour_managed_jpeg_is_recompressed_and_keeps_its_colour_space() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = QPdf::empty();
+        let image = jpeg_xobject(&pdf, &noisy_jpeg(2000, 1000), 2000, 1000, "/DeviceRGB");
+        image.get_dictionary().set("/ColorSpace", icc_based(&pdf, 3));
+        add_page_showing(&pdf, &[&image]);
+        let src = save(&pdf, dir.path(), "a.pdf");
+        let out = dir.path().join("out.pdf");
+        assert!(compress(&src, Level::Balanced, &out).unwrap().written);
+        let (filter, w, h, space) = only_image(&out);
+        assert_eq!((filter.as_str(), w, h), ("/DCTDecode", 1600, 800));
+        assert!(space.contains("/ICCBased"), "{space}");
+    }
+
+    #[test]
+    fn colour_space_with_the_wrong_channel_count_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = QPdf::empty();
+        let image = jpeg_xobject(&pdf, &noisy_jpeg(2000, 1000), 2000, 1000, "/DeviceRGB");
+        image.get_dictionary().set("/ColorSpace", icc_based(&pdf, 4));
+        add_page_showing(&pdf, &[&image]);
+        let src = save(&pdf, dir.path(), "a.pdf");
+        let out = dir.path().join("out.pdf");
+        compress(&src, Level::Strong, &out).unwrap();
+        let checked = if out.exists() { out } else { src.path.clone() };
+        assert_eq!(only_image(&checked).1, 2000);
+    }
+
+    #[test]
+    fn flat_colour_graphic_stays_lossless() {
+        // One colour compresses to almost nothing as Flate; a JPEG would be bigger.
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = QPdf::empty();
+        add_page_showing(&pdf, &[&raw_xobject(&pdf, &vec![200u8; 300 * 300 * 3], 300, 300, 8, "/DeviceRGB")]);
+        let src = save(&pdf, dir.path(), "flat.pdf");
+        let out = dir.path().join("out.pdf");
+        compress(&src, Level::Strong, &out).unwrap();
+        let checked = if out.exists() { out } else { src.path.clone() };
+        assert_eq!(only_image(&checked).0, "/FlateDecode");
+    }
+
+    #[test]
+    fn one_bit_image_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = QPdf::empty();
+        add_page_showing(&pdf, &[&raw_xobject(&pdf, &noise(100, 800, 1), 800, 800, 1, "/DeviceGray")]);
+        let src = save(&pdf, dir.path(), "bw.pdf");
+        let out = dir.path().join("out.pdf");
+        compress(&src, Level::Strong, &out).unwrap();
+        let checked = if out.exists() { out } else { src.path.clone() };
+        let (filter, w, ..) = only_image(&checked);
+        assert_eq!((filter.as_str(), w), ("/FlateDecode", 800));
+    }
+
+    #[test]
+    fn sample_data_of_the_wrong_length_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = QPdf::empty();
+        // Claims 1000 x 1000 RGB but holds far fewer bytes.
+        add_page_showing(&pdf, &[&raw_xobject(&pdf, &noise(100, 100, 3), 1000, 1000, 8, "/DeviceRGB")]);
+        let src = save(&pdf, dir.path(), "odd.pdf");
+        let out = dir.path().join("out.pdf");
+        compress(&src, Level::Strong, &out).unwrap();
+        let checked = if out.exists() { out } else { src.path.clone() };
+        assert_eq!(only_image(&checked).0, "/FlateDecode");
     }
 }

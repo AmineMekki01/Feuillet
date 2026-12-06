@@ -26,5 +26,5 @@
       </label>
     {/each}
   </fieldset>
-  <p class="soft">Shrinks the photos inside each PDF. Text stays sharp. Originals are kept.</p>
+  <p class="soft">Shrinks the photos and scans inside each PDF. Text stays sharp. Originals are kept.</p>
 </JobPanel>

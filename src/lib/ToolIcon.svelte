@@ -10,6 +10,8 @@
     <rect class="sheet" x="6" y="10" width="15" height="28" /><rect class="sheet" x="27" y="10" width="15" height="28" /><path class="cut" d="M24 5v38" />
   {:else if id === "compress"}
     <rect class="sheet" x="12" y="6" width="24" height="36" /><path class="stroke" d="M18 16l6 6 6-6M18 34l6-6 6 6" />
+  {:else if id === "stamp"}
+    <rect class="sheet" x="10" y="6" width="28" height="36" /><path class="band" d="M14 34 34 12" /><path class="stroke" d="M20 37h8" />
   {:else if id === "protect"}
     <rect class="sheet" x="10" y="6" width="28" height="36" /><rect class="mark" x="17" y="23" width="14" height="11" rx="1" /><path class="stroke" d="M20 23v-4a4 4 0 0 1 8 0v4" />
   {:else if id === "images-to-pdf"}
@@ -26,4 +28,5 @@
   .mark { fill: var(--marker); stroke: var(--ink); stroke-width: 1.5; }
   .stroke, .cut { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   .cut { stroke-dasharray: 3 3; }
+  .band { fill: none; stroke: var(--marker); stroke-width: 6; stroke-linecap: round; }
 </style>

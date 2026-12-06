@@ -159,3 +159,37 @@ pub fn fixture_png(dir: &Path, name: &str, w: u32, h: u32, rgba: [u8; 4]) -> Pat
 pub fn close(a: [u8; 3], b: [u8; 3]) -> bool {
     a.iter().zip(b).all(|(x, y)| x.abs_diff(y) < 60)
 }
+
+/// Seeded noise as raw 8-bit samples (`channels` per pixel).
+pub fn noise(w: u32, h: u32, channels: u32) -> Vec<u8> {
+    let mut seed = 0x9E37_79B9u32;
+    (0..w * h * channels)
+        .map(|_| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 24) as u8
+        })
+        .collect()
+}
+
+/// An image XObject holding raw samples, stored Flate-compressed in the file.
+pub fn raw_xobject(pdf: &QPdf, samples: &[u8], w: u32, h: u32, bits: u32, color_space: &str) -> qpdf::QPdfStream {
+    let stream = pdf.new_stream(samples);
+    let dict = stream.get_dictionary();
+    dict.set("/Type", pdf.new_name("/XObject"));
+    dict.set("/Subtype", pdf.new_name("/Image"));
+    dict.set("/Width", pdf.new_integer(w.into()));
+    dict.set("/Height", pdf.new_integer(h.into()));
+    dict.set("/BitsPerComponent", pdf.new_integer(bits.into()));
+    dict.set("/ColorSpace", pdf.parse_object(color_space).unwrap());
+    stream
+}
+
+/// `[/ICCBased stream]` colour space with `n` channels (profile bytes are a stand-in).
+pub fn icc_based(pdf: &QPdf, n: i64) -> qpdf::QPdfArray {
+    let profile = pdf.new_stream(b"stand-in profile");
+    profile.get_dictionary().set("/N", pdf.new_integer(n));
+    let space = pdf.new_array();
+    space.push(pdf.new_name("/ICCBased"));
+    space.push(&profile);
+    space
+}

@@ -10,6 +10,7 @@ use crate::engine::output::{free_stem, numbered, unique_path};
 use crate::engine::protect::{protect, unlock};
 use crate::engine::render::{to_jpeg, PageFormat, PdfInfo, Renderer};
 use crate::engine::source::Source;
+use crate::engine::stamp::{stamp, Stamp};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::ipc::{Channel, Response};
@@ -195,6 +196,26 @@ pub async fn convert_images_batch(
             // Same name, new extension; numbered if taken, so `a.png` to PNG gives `a (2).png`.
             let out = output_for(path, &out_dir, "", ext);
             convert_image(path, opts, &out)?;
+            Ok(Done::Wrote(out))
+        });
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn stamp_batch(
+    sources: Vec<Source>,
+    stamp_with: Stamp,
+    out_dir: PathBuf,
+    on_event: Channel<JobEvent>,
+) -> Result<()> {
+    blocking(move || {
+        check_folder(&out_dir)?;
+        let emit = |e| drop(on_event.send(e));
+        run_batch(&sources, |s| &s.path, emit, |s| {
+            let out = output_for(&s.path, &out_dir, "-stamped", "pdf");
+            stamp(s, &stamp_with, &out)?;
             Ok(Done::Wrote(out))
         });
         Ok(())

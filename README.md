@@ -8,7 +8,8 @@ A free, offline PDF and image toolkit for macOS, Windows and Linux. Everything h
 |---|---|
 | Organize | Merge PDFs, reorder, rotate, delete or pull out pages |
 | Split | Cut one PDF into several, by page ranges, every N pages, or one file per page |
-| Compress | Make PDFs smaller by shrinking the photos inside them |
+| Compress | Make PDFs smaller by shrinking the photos and scans inside them |
+| Watermark and numbers | Stamp a watermark or page numbers on every page |
 | Protect | Add a password, or remove one you know |
 | Images to PDF | Put photos or scans into one PDF |
 | PDF to images | Save pages as PNG or JPEG |

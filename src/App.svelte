@@ -15,7 +15,7 @@
   const tools: Tool[] = [
     { id: "organize", name: "Organize", blurb: "Merge files, reorder, rotate, delete or pull out pages.", component: Organize },
     { id: "split", name: "Split", blurb: "Cut one PDF into several files.", component: Split },
-    { id: "compress", name: "Compress", blurb: "Make PDFs smaller by shrinking their photos.", component: Compress },
+    { id: "compress", name: "Compress", blurb: "Make PDFs smaller by shrinking their photos and scans.", component: Compress },
     { id: "protect", name: "Protect", blurb: "Add a password, or remove one you know.", component: Protect },
     { id: "images-to-pdf", name: "Images to PDF", blurb: "Put photos or scans into one PDF.", component: ImagesToPdf },
     { id: "pdf-to-images", name: "PDF to images", blurb: "Save pages as PNG or JPEG pictures.", component: PdfToImages },

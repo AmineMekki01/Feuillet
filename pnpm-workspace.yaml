@@ -1,0 +1,3 @@
+# tesseract.js only prints a funding message on install; nothing needs to run.
+allowBuilds:
+  tesseract.js: false

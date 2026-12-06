@@ -22,6 +22,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          # Compiled C++ depends on the exact system version, so never share across them.
+          key: ${{ matrix.os }}
       - name: Linux system libraries
         if: runner.os == 'Linux'
         run: |

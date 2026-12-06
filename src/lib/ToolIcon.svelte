@@ -10,6 +10,8 @@
     <rect class="sheet" x="6" y="10" width="15" height="28" /><rect class="sheet" x="27" y="10" width="15" height="28" /><path class="cut" d="M24 5v38" />
   {:else if id === "compress"}
     <rect class="sheet" x="12" y="6" width="24" height="36" /><path class="stroke" d="M18 16l6 6 6-6M18 34l6-6 6 6" />
+  {:else if id === "ocr"}
+    <rect class="sheet" x="8" y="6" width="26" height="36" /><path class="stroke" d="M13 14h16M13 20h10M13 26h7" /><circle class="mark" cx="30" cy="30" r="8" /><path class="stroke" d="M36 36l6 6" />
   {:else if id === "stamp"}
     <rect class="sheet" x="10" y="6" width="28" height="36" /><path class="band" d="M14 34 34 12" /><path class="stroke" d="M20 37h8" />
   {:else if id === "protect"}

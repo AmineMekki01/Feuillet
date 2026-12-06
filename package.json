@@ -9,13 +9,15 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "tauri": "tauri",
     "pdfium": "node scripts/fetch-pdfium.mjs",
-    "postinstall": "node scripts/fetch-pdfium.mjs",
-    "test": "vitest run"
+    "postinstall": "node scripts/fetch-pdfium.mjs && node scripts/fetch-ocr.mjs",
+    "test": "vitest run",
+    "ocr": "node scripts/fetch-ocr.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2",
-    "@tauri-apps/plugin-opener": "^2"
+    "@tauri-apps/plugin-opener": "^2",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.1.2",

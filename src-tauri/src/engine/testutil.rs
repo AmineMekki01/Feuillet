@@ -193,3 +193,23 @@ pub fn icc_based(pdf: &QPdf, n: i64) -> qpdf::QPdfArray {
     space.push(&profile);
     space
 }
+
+/// A 400 x 400 pt page with black Helvetica text: each entry is (text, size, x, baseline y).
+pub fn fixture_text(dir: &Path, name: &str, lines: &[(&str, f64, f64, f64)]) -> PathBuf {
+    let pdf = QPdf::empty();
+    let page = QPdfDictionary::from(
+        pdf.parse_object(
+            "<< /Type /Page /MediaBox [0 0 400 400] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 \
+             /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> >> >>",
+        )
+        .unwrap()
+        .into_indirect(),
+    );
+    let content: String =
+        lines.iter().map(|(text, size, x, y)| format!("BT /F1 {size} Tf {x} {y} Td ({text}) Tj ET\n")).collect();
+    page.set("/Contents", pdf.new_stream(content));
+    pdf.add_page(&page, false).unwrap();
+    let path = dir.join(name);
+    pdf.writer().write(&path).unwrap();
+    path
+}

@@ -23,8 +23,11 @@ const js = [
   "@tauri-apps/plugin-opener",
   "clsx",
   "esm-env",
+  "tesseract.js",
+  "tesseract.js-core",
 ].map((name) => {
-  const dir = [modules, besideSvelte].map((base) => join(base, name)).find((d) => existsSync(d));
+  const besideTesseract = join(realpathSync(join(modules, "tesseract.js")), "..");
+  const dir = [modules, besideSvelte, besideTesseract].map((base) => join(base, name)).find((d) => existsSync(d));
   if (!dir) throw new Error(`Cannot find ${name}`);
   const pkg = JSON.parse(read(dir, "package.json"));
   const files = readdirSync(dir).filter((f) => /^licen[sc]e/i.test(f));
@@ -41,6 +44,41 @@ const native = [
   section("libjpeg (Independent JPEG Group)", read(qpdfSys, "jpeg", "README")),
 ];
 
+// Text recognition: files fetched by scripts/fetch-ocr.mjs and the runtime linked in by the `ort` crate.
+const apache = read(qpdfSys, "qpdf", "LICENSE.txt");
+const mit = (holder) => `MIT License
+
+Copyright (c) ${holder}
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.`;
+const recognition = [
+  section(
+    "PaddleOCR PP-OCRv5 models (Apache-2.0)",
+    `Text detection and recognition models from PaddleOCR, Copyright (c) PaddlePaddle Authors,\nconverted to ONNX by the oar-ocr project.\n\n${apache}`,
+  ),
+  section(
+    "Tesseract language data, tessdata_fast (Apache-2.0)",
+    `English and French trained data from https://github.com/tesseract-ocr/tessdata_fast\n\n${apache}`,
+  ),
+  section("ONNX Runtime (MIT)", mit("Microsoft Corporation")),
+];
+
 const pdfium = join(tauri, "resources", "pdfium", "pdfium-LICENSE.txt");
 if (!existsSync(pdfium)) throw new Error("Run `pnpm pdfium` first");
 
@@ -53,6 +91,8 @@ writeFileSync(
     "## PDF libraries\n",
     ...native,
     section("PDFium and the libraries built into it", readFileSync(pdfium, "utf8")),
+    "## Text recognition\n",
+    ...recognition,
     "## Interface packages\n",
     ...js,
     "## Rust crates\n",

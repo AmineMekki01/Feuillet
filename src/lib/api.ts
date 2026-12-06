@@ -94,6 +94,35 @@ export function stampBatch(sources: Source[], stampWith: Stamp, outDir: string, 
   return batch("stamp_batch", { sources, stampWith, outDir }, onEvent);
 }
 
+/** A line of recognised text; position in fractions of the page, from its top-left corner. */
+export type OcrLine = { text: string; x: number; y: number; w: number; h: number };
+export type OcrEngine = "System" | "Paddle" | "Tesseract";
+
+/** Engines this build offers, best first. */
+export function ocrEngines(): Promise<OcrEngine[]> {
+  return invoke("ocr_engines");
+}
+
+/** Reads one page with an engine that runs on the Rust side. */
+export function ocrPage(source: Source, page: number, engine: "System" | "Paddle"): Promise<OcrLine[]> {
+  return invoke("ocr_page", { source, page, engine });
+}
+
+/** One page as a PNG, for the engine that runs in the window. */
+export async function ocrPageImage(source: Source, page: number): Promise<Blob> {
+  const bytes = await invoke<ArrayBuffer>("ocr_page_image", { source, page });
+  return new Blob([bytes], { type: "image/png" });
+}
+
+/** Saves a copy of the PDF with `pages[i]` as invisible text over page i. */
+export function ocrSave(source: Source, pages: OcrLine[][], out: string): Promise<void> {
+  return invoke("ocr_save", { source, pages, out });
+}
+
+export function saveText(out: string, text: string): Promise<void> {
+  return invoke("save_text", { out, text });
+}
+
 export type CompressLevel = "Light" | "Balanced" | "Strong";
 
 export function compressBatch(sources: Source[], level: CompressLevel, outDir: string, onEvent: (e: JobEvent) => void) {

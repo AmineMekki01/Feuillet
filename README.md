@@ -9,6 +9,7 @@ A free, offline PDF and image toolkit for macOS, Windows and Linux. Everything h
 | Organize | Merge PDFs, reorder, rotate, delete or pull out pages |
 | Split | Cut one PDF into several, by page ranges, every N pages, or one file per page |
 | Compress | Make PDFs smaller by shrinking the photos and scans inside them |
+| Make searchable (OCR) | Read the text in scanned PDFs so you can search, select and copy it |
 | Watermark and numbers | Stamp a watermark or page numbers on every page |
 | Protect | Add a password, or remove one you know |
 | Images to PDF | Put photos or scans into one PDF |
@@ -45,7 +46,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## Built with
 
-[Tauri](https://tauri.app), [Svelte](https://svelte.dev), [qpdf](https://qpdf.sourceforge.io) (Apache-2.0), [PDFium](https://pdfium.googlesource.com/pdfium/) (BSD-3-Clause) and the Rust [image](https://github.com/image-rs/image) crate (MIT/Apache-2.0).
+[Tauri](https://tauri.app), [Svelte](https://svelte.dev), [qpdf](https://qpdf.sourceforge.io) (Apache-2.0), [PDFium](https://pdfium.googlesource.com/pdfium/) (BSD-3-Clause), [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) models run by [ONNX Runtime](https://onnxruntime.ai), [Tesseract](https://github.com/tesseract-ocr/tesseract) and the Rust [image](https://github.com/image-rs/image) crate (MIT/Apache-2.0).
 
 ## License
 

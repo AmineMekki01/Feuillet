@@ -2,6 +2,7 @@
 pub mod assemble;
 pub mod error;
 pub mod images;
+pub mod ocr;
 pub mod output;
 pub mod protect;
 pub mod batch;

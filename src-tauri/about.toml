@@ -13,4 +13,7 @@ accepted = [
     "BSL-1.0",
     "0BSD",
     "Unlicense",
+    # Build-time tools only (not shipped), but the notices tool still checks them.
+    "NCSA",
+    "CDLA-Permissive-2.0",
 ]

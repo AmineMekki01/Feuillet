@@ -6,6 +6,7 @@ use crate::engine::error::{Error, Result};
 use crate::engine::images::{
     convert_image, flatten_white, images_to_pdf as write_images_pdf, load_upright, ConvertOptions, OutFormat, PageSize,
 };
+use crate::engine::ocr::{self, Engines, Line, NativeEngine};
 use crate::engine::output::{free_stem, numbered, unique_path};
 use crate::engine::protect::{protect, unlock};
 use crate::engine::render::{to_jpeg, PageFormat, PdfInfo, Renderer};
@@ -99,6 +100,64 @@ pub async fn pdf_to_images(
         })
     })
     .await
+}
+
+// ---- Text recognition ---------------------------------------------------------------
+// The window drives recognition one page at a time, so it can show progress and so the
+// Tesseract engine, which runs in the window, fits the same flow.
+
+pub type SharedEngines = Arc<Engines>;
+
+/// Engines this build offers, best first.
+#[tauri::command]
+pub fn ocr_engines() -> Vec<&'static str> {
+    if cfg!(target_os = "macos") {
+        vec!["System", "Paddle", "Tesseract"]
+    } else {
+        vec!["Paddle", "Tesseract"]
+    }
+}
+
+fn page_for_reading(renderer: &Renderer, source: &Source, page: u32) -> Result<image::RgbImage> {
+    Ok(image::DynamicImage::ImageRgba8(renderer.page_at_dpi(source, page, ocr::DPI)?).into_rgb8())
+}
+
+/// Reads one page with an engine that runs on the Rust side.
+#[tauri::command]
+pub async fn ocr_page(
+    renderer: State<'_, SharedRenderer>,
+    engines: State<'_, SharedEngines>,
+    source: Source,
+    page: u32,
+    engine: NativeEngine,
+) -> Result<Vec<Line>> {
+    let (renderer, engines) = (renderer.inner().clone(), engines.inner().clone());
+    blocking(move || engines.read(engine, page_for_reading(&renderer, &source, page)?)).await
+}
+
+/// One page as a PNG, for the engine that runs in the window.
+#[tauri::command]
+pub async fn ocr_page_image(renderer: State<'_, SharedRenderer>, source: Source, page: u32) -> Result<Response> {
+    let renderer = renderer.inner().clone();
+    blocking(move || {
+        let mut png = std::io::Cursor::new(Vec::new());
+        page_for_reading(&renderer, &source, page)?
+            .write_to(&mut png, image::ImageFormat::Png)
+            .map_err(|e| Error::Other(format!("Could not encode the page: {e}")))?;
+        Ok(Response::new(png.into_inner()))
+    })
+    .await
+}
+
+/// Saves a copy of the PDF with the recognised lines as an invisible text layer.
+#[tauri::command]
+pub async fn ocr_save(source: Source, pages: Vec<Vec<Line>>, out: PathBuf) -> Result<()> {
+    blocking(move || ocr::write_text_layer(&source, &pages, &out)).await
+}
+
+#[tauri::command]
+pub async fn save_text(out: PathBuf, text: String) -> Result<()> {
+    blocking(move || crate::engine::output::write_atomic(&out, &[], |tmp| Ok(std::fs::write(tmp, text)?))).await
 }
 
 // ---- Batch commands -------------------------------------------------------------

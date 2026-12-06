@@ -2,7 +2,7 @@
 use super::error::{Error, Result};
 use super::output::write_atomic;
 use super::source::{inherited, open, Source};
-use qpdf::{QPdf, QPdfArray, QPdfDictionary, QPdfObjectLike, QPdfObjectType, QPdfScalar};
+use qpdf::{QPdf, QPdfArray, QPdfDictionary, QPdfObject, QPdfObjectLike, QPdfObjectType, QPdfScalar};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -42,19 +42,21 @@ const REFUSED: &str = "Only Latin letters, digits and common punctuation can be 
 // ponytail: built-in Helvetica only, so no Arabic, CJK, Cyrillic or emoji. Embed a
 // Unicode font when stamping in those scripts is asked for.
 fn win_ansi(text: &str) -> Result<Vec<u8>> {
-    text.chars()
-        .map(|c| match c {
-            ' '..='~' | '\u{A0}'..='\u{FF}' => Some(c as u8),
-            _ => "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ"
-                .chars()
-                .zip([
-                    0x80u8, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8E, 0x91, 0x92, 0x93,
-                    0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0x9B, 0x9C, 0x9E, 0x9F,
-                ])
-                .find_map(|(known, byte)| (known == c).then_some(byte)),
-        })
-        .collect::<Option<Vec<u8>>>()
-        .ok_or_else(|| Error::Other(REFUSED.into()))
+    text.chars().map(win_ansi_char).collect::<Option<Vec<u8>>>().ok_or_else(|| Error::Other(REFUSED.into()))
+}
+
+/// One character as its WinAnsi byte, or None if the built-in fonts cannot show it.
+pub(super) fn win_ansi_char(c: char) -> Option<u8> {
+    match c {
+        ' '..='~' | '\u{A0}'..='\u{FF}' => Some(c as u8),
+        _ => "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ"
+            .chars()
+            .zip([
+                0x80u8, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8E, 0x91, 0x92, 0x93, 0x94,
+                0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0x9B, 0x9C, 0x9E, 0x9F,
+            ])
+            .find_map(|(known, byte)| (known == c).then_some(byte)),
+    }
 }
 
 /// Helvetica advance widths for ASCII 32 to 126, in thousandths of the font size.
@@ -72,7 +74,7 @@ const HELVETICA: [u16; 95] = [
 // ponytail: accented and typographic characters are counted as 556 (the width of most
 // lowercase letters), so centring is a point or two off for text full of capitals with
 // accents. Add the upper half of the width table if that shows.
-fn text_width(text: &[u8], size: f64) -> f64 {
+pub(super) fn text_width(text: &[u8], size: f64) -> f64 {
     let units: u32 = text.iter().map(|&b| u32::from(*HELVETICA.get(usize::from(b).wrapping_sub(32)).unwrap_or(&556))).sum();
     f64::from(units) * size / 1000.0
 }
@@ -85,7 +87,7 @@ const CAP_HEIGHT: f64 = 0.72;
 /// The page as the reader sees it: the matrix that maps "viewer points" (origin at the
 /// bottom-left of the displayed page) into the page's own coordinates, and the displayed
 /// width and height. Accounts for /Rotate and for page boxes that do not start at 0,0.
-fn view(page: &QPdfDictionary) -> Result<([f64; 6], f64, f64)> {
+pub(super) fn view(page: &QPdfDictionary) -> Result<([f64; 6], f64, f64)> {
     let bounds = inherited(page, "/CropBox")
         .or_else(|| inherited(page, "/MediaBox"))
         .filter(|b| b.get_type() == QPdfObjectType::Array)
@@ -105,7 +107,7 @@ fn view(page: &QPdfDictionary) -> Result<([f64; 6], f64, f64)> {
     })
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(super) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02X}")).collect()
 }
 
@@ -142,7 +144,7 @@ fn watermark_ops(text: &[u8], vw: f64, vh: f64) -> String {
 }
 
 // Resource names we add to pages; prefixed so they cannot collide with the document's own.
-const FONT: &str = "FeuilletStampF";
+pub(super) const FONT: &str = "FeuilletStampF";
 const OPACITY: &str = "FeuilletStampG";
 
 /// `parent[key]` as a dictionary, created if missing.
@@ -157,6 +159,49 @@ fn child(pdf: &QPdf, parent: &QPdfDictionary, key: &str) -> QPdfDictionary {
     }
 }
 
+/// The built-in Helvetica font as an object pages can refer to.
+pub(super) fn helvetica(pdf: &QPdf) -> Result<QPdfObject> {
+    Ok(pdf
+        .parse_object("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")?
+        .into_indirect())
+}
+
+/// Adds drawing commands `ops` (written in viewer points, see `view`) on top of a page.
+/// `resources` are (category, name, object) entries the commands refer to.
+pub(super) fn draw_over(
+    pdf: &QPdf,
+    page: &QPdfDictionary,
+    matrix: [f64; 6],
+    ops: &str,
+    resources: &[(&str, &str, &QPdfObject)],
+) {
+    // Resources may be inherited or shared between pages; adding our own names to a
+    // shared dictionary is harmless.
+    let page_resources = match inherited(page, "/Resources").filter(|r| r.get_type() == QPdfObjectType::Dictionary) {
+        Some(existing) => QPdfDictionary::from(existing),
+        None => pdf.new_dictionary(),
+    };
+    page.set("/Resources", &page_resources);
+    for (category, name, object) in resources {
+        child(pdf, &page_resources, category).set(&format!("/{name}"), *object);
+    }
+
+    // Fence the page's own content inside q ... Q so whatever graphics state it leaves
+    // behind (a scale, a clip, a colour) cannot affect what is drawn after it.
+    let content = pdf.new_array();
+    content.push(pdf.new_stream("q\n"));
+    match page.get("/Contents") {
+        Some(parts) if parts.get_type() == QPdfObjectType::Array => {
+            QPdfArray::from(parts).iter().for_each(|part| content.push(part))
+        }
+        Some(single) => content.push(single),
+        None => {}
+    }
+    let [a, b, c, d, e, f] = matrix;
+    content.push(pdf.new_stream(format!("\nQ\nq {a} {b} {c} {d} {e:.3} {f:.3} cm {ops} Q\n")));
+    page.set("/Contents", content);
+}
+
 /// Writes a copy of `src` with `stamp` drawn on every page.
 pub fn stamp(src: &Source, stamp: &Stamp, out: &Path) -> Result<()> {
     let watermark = match stamp {
@@ -167,9 +212,7 @@ pub fn stamp(src: &Source, stamp: &Stamp, out: &Path) -> Result<()> {
         Stamp::PageNumbers { .. } => None,
     };
     let pdf = open(src)?;
-    let font = pdf
-        .parse_object("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")?
-        .into_indirect();
+    let font = helvetica(&pdf)?;
     let opacity = pdf.parse_object("<< /Type /ExtGState /ca 0.25 >>")?.into_indirect();
 
     let pages = pdf.get_pages()?;
@@ -191,30 +234,7 @@ pub fn stamp(src: &Source, stamp: &Stamp, out: &Path) -> Result<()> {
             (Stamp::Watermark { .. }, None) => unreachable!("watermark text is encoded above"),
         };
 
-        // Resources may be inherited or shared between pages; adding our two names to a
-        // shared dictionary is harmless.
-        let resources = match inherited(page, "/Resources").filter(|r| r.get_type() == QPdfObjectType::Dictionary) {
-            Some(existing) => QPdfDictionary::from(existing),
-            None => pdf.new_dictionary(),
-        };
-        page.set("/Resources", &resources);
-        child(&pdf, &resources, "/Font").set(&format!("/{FONT}"), &font);
-        child(&pdf, &resources, "/ExtGState").set(&format!("/{OPACITY}"), &opacity);
-
-        // Fence the page's own content inside q ... Q so whatever graphics state it leaves
-        // behind (a scale, a clip, a colour) cannot affect the stamp drawn after it.
-        let content = pdf.new_array();
-        content.push(pdf.new_stream("q\n"));
-        match page.get("/Contents") {
-            Some(parts) if parts.get_type() == QPdfObjectType::Array => {
-                QPdfArray::from(parts).iter().for_each(|part| content.push(part))
-            }
-            Some(single) => content.push(single),
-            None => {}
-        }
-        let [a, b, c, d, e, f] = matrix;
-        content.push(pdf.new_stream(format!("\nQ\nq {a} {b} {c} {d} {e:.3} {f:.3} cm {ops} Q\n")));
-        page.set("/Contents", content);
+        draw_over(&pdf, page, matrix, &ops, &[("/Font", FONT, &font), ("/ExtGState", OPACITY, &opacity)]);
     }
     write_atomic(out, &[&src.path], |tmp| Ok(pdf.writer().write(tmp)?))
 }

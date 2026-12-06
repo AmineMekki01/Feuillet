@@ -6,11 +6,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::Manager;
 
-/// The bundled PDFium library: next to the app when packaged, in the source tree in dev.
-fn pdfium_dir(app: &tauri::App) -> PathBuf {
-    let bundled = app.path().resource_dir().map(|d| d.join("resources/pdfium")).unwrap_or_default();
+/// A folder of bundled files: next to the app when packaged, in the source tree in dev.
+fn resource_dir(app: &tauri::App, name: &str) -> PathBuf {
+    let bundled = app.path().resource_dir().map(|d| d.join("resources").join(name)).unwrap_or_default();
     if cfg!(debug_assertions) && !bundled.exists() {
-        return PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/pdfium"));
+        return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources").join(name);
     }
     bundled
 }
@@ -21,8 +21,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let renderer: commands::SharedRenderer = Arc::new(Renderer::new(&pdfium_dir(app))?);
+            let renderer: commands::SharedRenderer = Arc::new(Renderer::new(&resource_dir(app, "pdfium"))?);
             app.manage(renderer);
+            let engines: commands::SharedEngines = Arc::new(engine::ocr::Engines::new(resource_dir(app, "ocr")));
+            app.manage(engines);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -38,6 +40,11 @@ pub fn run() {
             commands::unlock_batch,
             commands::compress_batch,
             commands::stamp_batch,
+            commands::ocr_engines,
+            commands::ocr_page,
+            commands::ocr_page_image,
+            commands::ocr_save,
+            commands::save_text,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

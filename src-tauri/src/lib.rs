@@ -44,7 +44,7 @@ pub fn run() {
             commands::ocr_page,
             commands::ocr_page_image,
             commands::ocr_save,
-            commands::save_text,
+            commands::ocr_save_text,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

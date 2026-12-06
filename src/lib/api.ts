@@ -59,6 +59,7 @@ export function split(source: Source, parts: number[][], outDir: string, stem: s
 /** Progress of a batch, one file at a time. `index` is the position in the list that was sent. */
 export type JobEvent =
   | { type: "Started"; index: number }
+  | { type: "Progress"; index: number; note: string }
   | { type: "Finished"; index: number; output: string; bytes_in: number; bytes_out: number }
   | { type: "Skipped"; index: number; reason: string }
   | { type: "Failed"; index: number; error: AppError };
@@ -114,13 +115,14 @@ export async function ocrPageImage(source: Source, page: number): Promise<Blob> 
   return new Blob([bytes], { type: "image/png" });
 }
 
-/** Saves a copy of the PDF with `pages[i]` as invisible text over page i. */
-export function ocrSave(source: Source, pages: OcrLine[][], out: string): Promise<void> {
-  return invoke("ocr_save", { source, pages, out });
+/** Saves `{name}-searchable.pdf` in `outDir`, with `pages[i]` as invisible text over page i. */
+export function ocrSave(source: Source, pages: OcrLine[][], outDir: string): Promise<{ output: string; bytes_in: number; bytes_out: number }> {
+  return invoke("ocr_save", { source, pages, outDir });
 }
 
-export function saveText(out: string, text: string): Promise<void> {
-  return invoke("save_text", { out, text });
+/** Saves the recognised text as `{name}.txt` in `outDir`. Resolves to the path written. */
+export function ocrSaveText(source: Source, text: string, outDir: string): Promise<string> {
+  return invoke("ocr_save_text", { source, text, outDir });
 }
 
 export type CompressLevel = "Light" | "Balanced" | "Strong";

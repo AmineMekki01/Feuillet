@@ -67,7 +67,8 @@
         outDir,
         (e) => {
           const row = todo[e.index];
-          if (e.type === "Started") row.status = "working";
+          if (e.type === "Started") Object.assign(row, { status: "working", note: undefined });
+          else if (e.type === "Progress") row.note = e.note;
           else if (e.type === "Finished") Object.assign(row, { status: "done", output: e.output, bytesIn: e.bytes_in, bytesOut: e.bytes_out });
           else if (e.type === "Skipped") Object.assign(row, { status: "skipped", note: e.reason });
           else Object.assign(row, { status: "failed", error: e.error });
@@ -113,7 +114,7 @@
                   Saved as {fileName(row.output ?? "")}{#if showSizes}, {formatBytes(row.bytesIn ?? 0)} to {formatBytes(row.bytesOut ?? 0)}{percent(row)}{/if}
                 </span>
               {:else if row.status === "working"}
-                <span class="soft">Working…</span>
+                <span class="soft">{row.note ?? "Working…"}</span>
               {/if}
             </span>
             {#if row.status === "failed" && locked(row)}

@@ -143,6 +143,13 @@ impl Renderer {
         Ok(written)
     }
 
+    /// The text PDFium reads from one page.
+    #[cfg(test)]
+    pub fn page_text(&self, src: &Source, page: u32) -> String {
+        let doc = self.load(src).unwrap();
+        doc.pages().get(page as PdfPageIndex).unwrap().text().unwrap().all()
+    }
+
     fn render(&self, src: &Source, page: u32, scale_for_width: impl Fn(f32) -> f32) -> Result<RgbaImage> {
         let doc = self.load(src)?;
         let missing = || Error::NoSuchPage { path: src.path.clone(), page };

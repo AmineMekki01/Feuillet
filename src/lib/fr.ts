@@ -1,0 +1,202 @@
+// French interface text, keyed by the English text used in the code.
+export const fr: Record<string, string> = {
+  // Home
+  "Work on PDFs and images. Nothing leaves this computer.": "Travaillez sur vos PDF et vos images. Rien ne quitte cet ordinateur.",
+  "Feuillet {version}. It never connects to the internet: your files stay on this computer.":
+    "Feuillet {version}. Il ne se connecte jamais à Internet : vos fichiers restent sur cet ordinateur.",
+  "Open-source licenses": "Licences open source",
+  "Close": "Fermer",
+  "‹ All tools": "‹ Tous les outils",
+  "Organize": "Organiser",
+  "Merge files, reorder, rotate, delete or pull out pages.": "Fusionnez des fichiers, réordonnez, tournez, supprimez ou extrayez des pages.",
+  "Split": "Diviser",
+  "Cut one PDF into several files.": "Découpez un PDF en plusieurs fichiers.",
+  "Compress": "Compresser",
+  "Make PDFs smaller by shrinking their photos and scans.": "Allégez vos PDF en réduisant leurs photos et leurs scans.",
+  "Make searchable (OCR)": "Rendre recherchable (OCR)",
+  "Read the text in scanned PDFs so you can search and copy it.": "Lisez le texte des PDF scannés pour pouvoir le rechercher et le copier.",
+  "Watermark and numbers": "Filigrane et numéros",
+  "Stamp a watermark or page numbers on every page.": "Ajoutez un filigrane ou des numéros sur chaque page.",
+  "Protect": "Protéger",
+  "Add a password, or remove one you know.": "Ajoutez un mot de passe, ou retirez-en un que vous connaissez.",
+  "Images to PDF": "Images en PDF",
+  "Put photos or scans into one PDF.": "Réunissez des photos ou des scans dans un seul PDF.",
+  "PDF to images": "PDF en images",
+  "Save pages as PNG or JPEG pictures.": "Enregistrez les pages en images PNG ou JPEG.",
+  "Convert images": "Convertir des images",
+  "Change format or size of many images at once.": "Changez le format ou la taille de plusieurs images à la fois.",
+
+  // Shared
+  "PDF files": "des fichiers PDF",
+  "a PDF file": "un fichier PDF",
+  "images": "des images",
+  "scanned PDF files": "des fichiers PDF scannés",
+  "Drop {label} here": "Déposez {label} ici",
+  "Drop more files anywhere": "Déposez d'autres fichiers n'importe où",
+  "None of those files can be used here.": "Aucun de ces fichiers ne peut être utilisé ici.",
+  "Choose files": "Choisir des fichiers",
+  "Choose a file": "Choisir un fichier",
+  "Choose another": "En choisir un autre",
+  "Choose folder": "Choisir un dossier",
+  "Save in": "Enregistrer dans",
+  "Show in folder": "Afficher dans le dossier",
+  "Clear": "Tout retirer",
+  "Remove": "Retirer",
+  "Remove {name}": "Retirer {name}",
+  "Working…": "En cours…",
+  "Saving…": "Enregistrement…",
+  "Save PDF": "Enregistrer le PDF",
+  "Saved {name}": "{name} enregistré",
+  "Saved as {name}": "Enregistré sous {name}",
+  ", {before} to {after}": ", de {before} à {after}",
+  "Done {done} of {total}": "{done} sur {total} terminés",
+  ", {size} saved": ", {size} gagnés",
+  "Enter password": "Saisir le mot de passe",
+  "No preview": "Pas d'aperçu",
+  "Pages": "Pages",
+  "{n} page": "{n} page",
+  "{n} pages": "{n} pages",
+  "{n} file": "{n} fichier",
+  "{n} files": "{n} fichiers",
+  "{n} image": "{n} image",
+  "{n} images": "{n} images",
+  "Type a whole number, 1 or more": "Saisissez un nombre entier, 1 ou plus",
+  "Type a whole number, 1 or more.": "Saisissez un nombre entier, 1 ou plus.",
+  "Already as small as it gets": "Déjà aussi léger que possible",
+  "No text found": "Aucun texte trouvé",
+
+  // Password prompt
+  "This file is locked": "Ce fichier est verrouillé",
+  "Password": "Mot de passe",
+  "Wrong password. Try again.": "Mot de passe incorrect. Réessayez.",
+  "Cancel": "Annuler",
+  "Unlock": "Déverrouiller",
+
+  // Errors
+  "{name} needs a password": "{name} demande un mot de passe",
+  "Wrong password for {name}": "Mot de passe incorrect pour {name}",
+  "{name} is not a readable PDF": "{name} n'est pas un PDF lisible",
+  "{name} is not a readable image": "{name} n'est pas une image lisible",
+  "This would overwrite {name}, a file you opened. Choose a different name or folder.":
+    "Cela écraserait {name}, un fichier que vous avez ouvert. Choisissez un autre nom ou un autre dossier.",
+  "Nothing to write": "Rien à enregistrer",
+  "Choose a different name: this would overwrite one of the files you opened.":
+    "Choisissez un autre nom : cela écraserait l'un des fichiers que vous avez ouverts.",
+
+  // Organize
+  "Rotate left": "Tourner à gauche",
+  "Rotate right": "Tourner à droite",
+  "Delete": "Supprimer",
+  "Select all": "Tout sélectionner",
+  "{pages} from {files}": "{pages} dans {files}",
+  ", {n} selected": ", sélection : {n}",
+  "Drag to reorder. R rotates, Delete removes, Shift-click selects a range.":
+    "Glissez pour réordonner. R tourne, Suppr retire, Maj-clic sélectionne une plage.",
+  "Save selected pages": "Enregistrer les pages sélectionnées",
+
+  // Split
+  "By page ranges": "Par plages de pages",
+  "Page ranges": "Plages de pages",
+  "Each part between commas becomes one file. “8-” means page 8 to the end.":
+    "Chaque partie entre virgules devient un fichier. « 8- » signifie de la page 8 à la fin.",
+  "Every few pages": "Toutes les quelques pages",
+  "A new file every": "Un nouveau fichier toutes les",
+  "pages": "pages",
+  "One file per page": "Un fichier par page",
+  "{files}: pages {list}": "{files} : pages {list}",
+  "Saved {files}, starting with {name}": "{files} enregistrés, à commencer par {name}",
+  "Splitting…": "Division…",
+  "Split PDF": "Diviser le PDF",
+  'Could not read "{piece}"': "Impossible de lire « {piece} »",
+  "Pages start at 1": "Les pages commencent à 1",
+  "Page {n} does not exist (the file has {pages})": "La page {n} n'existe pas (le fichier a {pages})",
+  "Type page numbers, for example 1-3,5": "Saisissez des numéros de page, par exemple 1-3,5",
+
+  // Compress
+  "Light": "Légère",
+  "barely visible": "à peine visible",
+  "Balanced": "Équilibrée",
+  "good for email": "idéale pour un e-mail",
+  "Strong": "Forte",
+  "smallest, images visibly softer": "la plus légère, images visiblement adoucies",
+  "Shrinks the photos and scans inside each PDF. Text stays sharp. Originals are kept.":
+    "Réduit les photos et les scans de chaque PDF. Le texte reste net. Les originaux sont conservés.",
+
+  // OCR
+  "Make searchable": "Rendre recherchable",
+  "Read the text with": "Lire le texte avec",
+  "Built into this computer": "Intégré à cet ordinateur",
+  "The system's own recognition. Usually the most accurate.": "La reconnaissance du système. En général la plus précise.",
+  "Strong on photos and difficult scans. Latin alphabets.": "Efficace sur les photos et les scans difficiles. Alphabets latins.",
+  "The classic engine. English and French.": "Le moteur classique. Anglais et français.",
+  "Reading page {page} of {total}": "Lecture de la page {page} sur {total}",
+  "Also save the text as a .txt file": "Enregistrer aussi le texte dans un fichier .txt",
+  "The pages look the same; the text becomes searchable and can be copied. Originals are kept.":
+    "Les pages gardent le même aspect ; le texte devient recherchable et copiable. Les originaux sont conservés.",
+
+  // Watermark and numbers
+  "Add watermark": "Ajouter le filigrane",
+  "Add page numbers": "Ajouter les numéros",
+  "Watermark": "Filigrane",
+  "Page numbers": "Numéros de page",
+  "Text": "Texte",
+  "CONFIDENTIAL": "CONFIDENTIEL",
+  "Light grey, across each page from corner to corner.": "Gris clair, en travers de chaque page, d'un coin à l'autre.",
+  "Where": "Emplacement",
+  "Bottom, centre": "En bas, au centre",
+  "Bottom, right": "En bas, à droite",
+  "Bottom, left": "En bas, à gauche",
+  "Top, centre": "En haut, au centre",
+  "Top, right": "En haut, à droite",
+  "Top, left": "En haut, à gauche",
+  "Shown as": "Affichage",
+  "First page is number": "La première page porte le numéro",
+  "Type a whole number, 0 or more.": "Saisissez un nombre entier, 0 ou plus.",
+  "Originals are kept; stamped copies are saved next to them.":
+    "Les originaux sont conservés ; les copies sont enregistrées à côté.",
+
+  // Protect
+  "Add password": "Ajouter le mot de passe",
+  "Remove password": "Retirer le mot de passe",
+  "Add a password": "Ajouter un mot de passe",
+  "Remove the password": "Retirer le mot de passe",
+  "Again": "Confirmation",
+  "Show": "Afficher",
+  "The two passwords differ.": "Les deux mots de passe sont différents.",
+  "There is no way to recover a lost password. Originals are kept; protected copies are saved next to them.":
+    "Un mot de passe perdu ne peut pas être récupéré. Les originaux sont conservés ; les copies protégées sont enregistrées à côté.",
+  "You will be asked for each file's password. Unlocked copies are saved next to the originals.":
+    "Le mot de passe de chaque fichier vous sera demandé. Les copies déverrouillées sont enregistrées à côté des originaux.",
+
+  // Images to PDF
+  "{images}, one page each": "{images}, une page chacune",
+  "Drag to set the page order. Delete removes the selected images.":
+    "Glissez pour fixer l'ordre des pages. Suppr retire les images sélectionnées.",
+  "Page size": "Format de page",
+  "Same as each image": "Celui de chaque image",
+
+  // PDF to images
+  "Format": "Format",
+  "sharp text": "texte net",
+  "smaller files": "fichiers plus légers",
+  "Quality": "Qualité",
+  "Screen": "Écran",
+  "Good": "Bonne",
+  "Print": "Impression",
+  "All": "Toutes",
+  "Only": "Seulement",
+  "Pages to save": "Pages à enregistrer",
+  "Pages saved": "Pages enregistrées",
+  "Page {done} of {total}": "Page {done} sur {total}",
+  "Saved {images}, starting with {name}": "{images} enregistrées, à commencer par {name}",
+  "Save images": "Enregistrer les images",
+
+  // Convert images
+  "Convert": "Convertir",
+  "Convert to": "Convertir en",
+  "Lossless, so files can be large.": "Sans perte, donc les fichiers peuvent être lourds.",
+  "Make smaller": "Réduire la taille",
+  "Longest side": "Plus grand côté",
+  "pixels": "pixels",
+  "Photos come out upright. Originals are kept.": "Les photos sortent dans le bon sens. Les originaux sont conservés.",
+};

@@ -1,5 +1,6 @@
 // The only module that talks to the Rust side.
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { t } from "./i18n.svelte";
 
 export type Source = { path: string; password?: string };
 export type PageInfo = { width: number; height: number; rotation: number };
@@ -49,7 +50,7 @@ export function pdfToImages(
   return invoke("pdf_to_images", { source, pages, dpi, format, outDir, stem, onProgress: channel });
 }
 
-export const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff"];
+export const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "heic", "heif"];
 
 /** One file per entry of `parts` (0-based pages). Resolves to the paths written. */
 export function split(source: Source, parts: number[][], outDir: string, stem: string): Promise<string[]> {
@@ -59,6 +60,7 @@ export function split(source: Source, parts: number[][], outDir: string, stem: s
 /** Progress of a batch, one file at a time. `index` is the position in the list that was sent. */
 export type JobEvent =
   | { type: "Started"; index: number }
+  | { type: "Progress"; index: number; note: string }
   | { type: "Finished"; index: number; output: string; bytes_in: number; bytes_out: number }
   | { type: "Skipped"; index: number; reason: string }
   | { type: "Failed"; index: number; error: AppError };
@@ -114,13 +116,14 @@ export async function ocrPageImage(source: Source, page: number): Promise<Blob> 
   return new Blob([bytes], { type: "image/png" });
 }
 
-/** Saves a copy of the PDF with `pages[i]` as invisible text over page i. */
-export function ocrSave(source: Source, pages: OcrLine[][], out: string): Promise<void> {
-  return invoke("ocr_save", { source, pages, out });
+/** Saves `{name}-searchable.pdf` in `outDir`, with `pages[i]` as invisible text over page i. */
+export function ocrSave(source: Source, pages: OcrLine[][], outDir: string): Promise<{ output: string; bytes_in: number; bytes_out: number }> {
+  return invoke("ocr_save", { source, pages, outDir });
 }
 
-export function saveText(out: string, text: string): Promise<void> {
-  return invoke("save_text", { out, text });
+/** Saves the recognised text as `{name}.txt` in `outDir`. Resolves to the path written. */
+export function ocrSaveText(source: Source, text: string, outDir: string): Promise<string> {
+  return invoke("ocr_save_text", { source, text, outDir });
 }
 
 export type CompressLevel = "Light" | "Balanced" | "Strong";
@@ -147,7 +150,25 @@ export function isAppError(e: unknown): e is AppError {
 
 /** Text to show a person for anything a command threw. */
 export function errorText(e: unknown): string {
-  return isAppError(e) ? e.message : String(e);
+  if (!isAppError(e)) return String(e);
+  const name = e.path ? fileName(e.path) : "";
+  switch (e.kind) {
+    case "NeedsPassword":
+      return t("{name} needs a password", { name });
+    case "WrongPassword":
+      return t("Wrong password for {name}", { name });
+    case "NotAPdf":
+      return t("{name} is not a readable PDF", { name });
+    case "NotAnImage":
+      return t("{name} is not a readable image", { name });
+    case "OutputIsInput":
+      return t("This would overwrite {name}, a file you opened. Choose a different name or folder.", { name });
+    case "Empty":
+      return t("Nothing to write");
+    default:
+      // Rarer messages come from the Rust side as they are, in English.
+      return e.message;
+  }
 }
 
 export function fileName(path: string): string {

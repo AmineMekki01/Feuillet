@@ -4,6 +4,10 @@
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { errorText, fileName, folderOf, formatBytes, promptPassword, type AppError, type JobEvent, type Source } from "./api";
   import DropZone from "./DropZone.svelte";
+  import { m, t } from "./i18n.svelte";
+
+  // Reasons the Rust side gives for skipping a file; listed so they get translated.
+  m("Already as small as it gets");
 
   let {
     accept,
@@ -15,7 +19,7 @@
     children,
   }: {
     accept: string[];
-    /** What to drop, e.g. "PDF files". */
+    /** What to drop, already translated, e.g. "PDF files". */
     label: string;
     actionLabel: string;
     /** False while the tool's own options are incomplete. */
@@ -67,7 +71,8 @@
         outDir,
         (e) => {
           const row = todo[e.index];
-          if (e.type === "Started") row.status = "working";
+          if (e.type === "Started") Object.assign(row, { status: "working", note: undefined });
+          else if (e.type === "Progress") row.note = e.note;
           else if (e.type === "Finished") Object.assign(row, { status: "done", output: e.output, bytesIn: e.bytes_in, bytesOut: e.bytes_out });
           else if (e.type === "Skipped") Object.assign(row, { status: "skipped", note: e.reason });
           else Object.assign(row, { status: "failed", error: e.error });
@@ -105,25 +110,25 @@
             <span class="name">
               <strong>{fileName(row.source.path)}</strong>
               {#if row.status === "failed"}
-                <span class="error">{row.error?.message}</span>
+                <span class="error">{errorText(row.error)}</span>
               {:else if row.status === "skipped"}
-                <span class="soft">{row.note}</span>
+                <span class="soft">{t(row.note ?? "")}</span>
               {:else if row.status === "done"}
                 <span class="soft">
-                  Saved as {fileName(row.output ?? "")}{#if showSizes}, {formatBytes(row.bytesIn ?? 0)} to {formatBytes(row.bytesOut ?? 0)}{percent(row)}{/if}
+                  {t("Saved as {name}", { name: fileName(row.output ?? "") })}{#if showSizes}{t(", {before} to {after}", { before: formatBytes(row.bytesIn ?? 0), after: formatBytes(row.bytesOut ?? 0) })}{percent(row)}{/if}
                 </span>
               {:else if row.status === "working"}
-                <span class="soft">Working…</span>
+                <span class="soft">{row.note ?? t("Working…")}</span>
               {/if}
             </span>
             {#if row.status === "failed" && locked(row)}
-              <button onclick={() => unlockRow(row)} disabled={busy || !canRun}>Enter password</button>
+              <button onclick={() => unlockRow(row)} disabled={busy || !canRun}>{t("Enter password")}</button>
             {/if}
             {#if row.status === "done" && row.output}
-              <button onclick={() => revealItemInDir(row.output!)}>Show in folder</button>
+              <button onclick={() => revealItemInDir(row.output!)}>{t("Show in folder")}</button>
             {/if}
             {#if !busy && row.status !== "done"}
-              <button class="quiet" aria-label="Remove {fileName(row.source.path)}" onclick={() => (rows = rows.filter((r) => r !== row))}>✕</button>
+              <button class="quiet" aria-label={t("Remove {name}", { name: fileName(row.source.path) })} onclick={() => (rows = rows.filter((r) => r !== row))}>✕</button>
             {/if}
           </li>
         {/each}
@@ -137,18 +142,18 @@
     {@render children?.()}
     <div class="row">
       {#if rows.length}
-        <span class="soft">Save in</span> <span class="path">{outDir}</span>
-        <button onclick={chooseFolder} disabled={busy}>Choose folder</button>
+        <span class="soft">{t("Save in")}</span> <span class="path">{outDir}</span>
+        <button onclick={chooseFolder} disabled={busy}>{t("Choose folder")}</button>
       {/if}
       <span class="grow"></span>
       {#if rows.length}
         <span class="soft" role="status">
-          Done {rows.length - pending.length} of {rows.length}{#if showSizes && saved > 0}, {formatBytes(saved)} saved{/if}
+          {t("Done {done} of {total}", { done: rows.length - pending.length, total: rows.length })}{#if showSizes && saved > 0}{t(", {size} saved", { size: formatBytes(saved) })}{/if}
         </span>
-        <button class="quiet" onclick={() => (rows = [])} disabled={busy}>Clear</button>
+        <button class="quiet" onclick={() => (rows = [])} disabled={busy}>{t("Clear")}</button>
       {/if}
       <button class="primary" onclick={() => start(pending)} disabled={busy || !canRun || pending.length === 0}>
-        {busy ? "Working…" : actionLabel}
+        {busy ? t("Working…") : actionLabel}
       </button>
     </div>
   </div>

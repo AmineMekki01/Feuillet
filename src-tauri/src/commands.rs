@@ -111,7 +111,7 @@ pub type SharedEngines = Arc<Engines>;
 /// Engines this build offers, best first.
 #[tauri::command]
 pub fn ocr_engines() -> Vec<&'static str> {
-    if cfg!(target_os = "macos") {
+    if ocr::system_available() {
         vec!["System", "Paddle", "Tesseract"]
     } else {
         vec!["Paddle", "Tesseract"]
@@ -149,15 +149,37 @@ pub async fn ocr_page_image(renderer: State<'_, SharedRenderer>, source: Source,
     .await
 }
 
-/// Saves a copy of the PDF with the recognised lines as an invisible text layer.
-#[tauri::command]
-pub async fn ocr_save(source: Source, pages: Vec<Vec<Line>>, out: PathBuf) -> Result<()> {
-    blocking(move || ocr::write_text_layer(&source, &pages, &out)).await
+#[derive(serde::Serialize)]
+pub struct Saved {
+    output: PathBuf,
+    bytes_in: u64,
+    bytes_out: u64,
 }
 
+/// Saves `{name}-searchable.pdf` in `out_dir`: a copy of the PDF with the recognised
+/// lines as an invisible text layer. Never overwrites an existing file.
 #[tauri::command]
-pub async fn save_text(out: PathBuf, text: String) -> Result<()> {
-    blocking(move || crate::engine::output::write_atomic(&out, &[], |tmp| Ok(std::fs::write(tmp, text)?))).await
+pub async fn ocr_save(source: Source, pages: Vec<Vec<Line>>, out_dir: PathBuf) -> Result<Saved> {
+    blocking(move || {
+        check_folder(&out_dir)?;
+        let output = output_for(&source.path, &out_dir, "-searchable", "pdf");
+        ocr::write_text_layer(&source, &pages, &output)?;
+        let size = |p: &Path| p.metadata().map_or(0, |m| m.len());
+        Ok(Saved { bytes_in: size(&source.path), bytes_out: size(&output), output })
+    })
+    .await
+}
+
+/// Saves the recognised text as `{name}.txt` in `out_dir`. Never overwrites an existing file.
+#[tauri::command]
+pub async fn ocr_save_text(source: Source, text: String, out_dir: PathBuf) -> Result<PathBuf> {
+    blocking(move || {
+        check_folder(&out_dir)?;
+        let output = output_for(&source.path, &out_dir, "", "txt");
+        crate::engine::output::write_atomic(&output, &[], |tmp| Ok(std::fs::write(tmp, text)?))?;
+        Ok(output)
+    })
+    .await
 }
 
 // ---- Batch commands -------------------------------------------------------------

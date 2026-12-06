@@ -3,7 +3,9 @@
 //   - PaddleOCR models            -> src-tauri/resources/ocr/
 //   - Tesseract engine + languages -> public/tesseract/
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,6 +34,44 @@ for (const [name, hash] of [
   ["ppocrv5_latin_dict.txt", "ccbcc45730b3fbbd9050c5bc74db6a99067141ef1035e3d14889a84a6b9b1aff"],
 ]) {
   await fetchInto(paddleDir, name, paddle + name, hash);
+}
+
+// Linux only: ONNX Runtime itself, the library that runs those models. (On macOS and
+// Windows it is linked into the app at build time.) This is Microsoft's official build
+// from the Python package, which runs on older systems than the linkable one does.
+if (process.platform === "linux") {
+  const version = "1.31.0";
+  const wheels = {
+    x64: [
+      "https://files.pythonhosted.org/packages/6c/44/1e9e762b95b7da0a8424913a1ed7c38cdaf88624a3c41ddba24ebac88bc9/onnxruntime-1.31.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+      "5e129d6c56abd53e659cb70f00a108d6824086470ff99c2e47a82e5786563db3",
+    ],
+    arm64: [
+      "https://files.pythonhosted.org/packages/53/1a/561b43ca1536d9e81d1785bb8a1a260a9e314ef6d04976ba0411c652bda1/onnxruntime-1.31.0-cp312-cp312-manylinux_2_28_aarch64.whl",
+      "35758d7606d578ec5b9d65f6e8a1f488013194c3f6097038a3223cb26d35ef9a",
+    ],
+  };
+  const wheel = wheels[process.arch];
+  if (!wheel) throw new Error(`No ONNX Runtime build for linux-${process.arch}`);
+  const stamp = join(paddleDir, ".onnxruntime");
+  const want = `${version} ${process.arch}`;
+  if (!(existsSync(join(paddleDir, "libonnxruntime.so")) && existsSync(stamp) && readFileSync(stamp, "utf8") === want)) {
+    const work = mkdtempSync(join(tmpdir(), "onnxruntime-"));
+    try {
+      await fetchInto(work, "onnxruntime.whl", wheel[0], wheel[1]);
+      // A wheel is a zip file.
+      const members = [`onnxruntime/capi/libonnxruntime.so.${version}`, "onnxruntime/LICENSE", "onnxruntime/ThirdPartyNotices.txt"];
+      execFileSync("unzip", ["-j", "-o", "-q", "onnxruntime.whl", ...members], { cwd: work, stdio: "inherit" });
+      copyFileSync(join(work, `libonnxruntime.so.${version}`), join(paddleDir, "libonnxruntime.so"));
+      writeFileSync(
+        join(paddleDir, "onnxruntime-LICENSE.txt"),
+        `${readFileSync(join(work, "LICENSE"), "utf8")}\n\n${readFileSync(join(work, "ThirdPartyNotices.txt"), "utf8")}`,
+      );
+      writeFileSync(stamp, want);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }
 }
 
 // Tesseract "fast" language data.

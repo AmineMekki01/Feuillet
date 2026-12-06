@@ -1,5 +1,6 @@
 <script lang="ts">
   import { setPasswordPrompt } from "./api";
+  import { t } from "./i18n.svelte";
 
   let dialog: HTMLDialogElement;
   let name = $state("");
@@ -38,18 +39,18 @@
       finish(value);
     }}
   >
-    <h2>This file is locked</h2>
+    <h2>{t("This file is locked")}</h2>
     <p class="soft">{name}</p>
     <label>
-      Password
+      {t("Password")}
       <!-- svelte-ignore a11y_autofocus -->
       <input type="password" bind:value autofocus autocomplete="off" />
     </label>
-    {#if wrong}<p class="error" role="alert">Wrong password. Try again.</p>{/if}
+    {#if wrong}<p class="error" role="alert">{t("Wrong password. Try again.")}</p>{/if}
     <div class="row">
       <span class="grow"></span>
-      <button type="button" onclick={() => finish(null)}>Cancel</button>
-      <button class="primary" disabled={!value}>Unlock</button>
+      <button type="button" onclick={() => finish(null)}>{t("Cancel")}</button>
+      <button class="primary" disabled={!value}>{t("Unlock")}</button>
     </div>
   </form>
 </dialog>

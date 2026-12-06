@@ -41,8 +41,33 @@ fn reader(path: &Path) -> Result<ImageReader<std::io::BufReader<std::fs::File>>>
     Ok(ImageReader::open(path)?.with_guessed_format()?)
 }
 
+/// True if the file's first bytes say it is a HEIC/HEIF photo, whatever its name says.
+fn is_heic(path: &Path) -> Result<bool> {
+    use std::io::Read;
+    let mut head = [0u8; 12];
+    let read = std::fs::File::open(path)?.read(&mut head)?;
+    const BRANDS: [&[u8; 4]; 8] = [b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1"];
+    Ok(read == 12 && &head[4..8] == b"ftyp" && BRANDS.iter().any(|brand| &head[8..12] == *brand))
+}
+
+/// Decodes a HEIC/HEIF photo (the format iPhones save), already turned upright.
+fn load_heic(path: &Path) -> Result<DynamicImage> {
+    let options = heic_rs::DecodeOptions {
+        layout: heic_rs::PixelLayout::Rgb8,
+        apply_transforms: true,
+        max_pixels: Some(200_000_000),
+        ..Default::default()
+    };
+    let bad = || Error::NotAnImage(path.to_path_buf());
+    let decoded = heic_rs::decode(&std::fs::read(path)?, &options).map_err(|_| bad())?;
+    RgbImage::from_raw(decoded.width, decoded.height, decoded.data).map(DynamicImage::ImageRgb8).ok_or_else(bad)
+}
+
 /// Decodes any supported image and turns it upright (applies its EXIF orientation).
 pub fn load_upright(path: &Path) -> Result<DynamicImage> {
+    if is_heic(path)? {
+        return load_heic(path);
+    }
     let mut decoder = reader(path)?.into_decoder().map_err(not_an_image(path))?;
     let orientation = decoder.orientation().map_err(not_an_image(path))?;
     let mut image = DynamicImage::from_decoder(decoder).map_err(not_an_image(path))?;
@@ -85,8 +110,29 @@ fn turns_sideways(orientation: Orientation) -> bool {
     )
 }
 
+/// Fills in what a PDF needs to know about an 8-bit image stream.
+fn describe_image(pdf: &QPdf, stream: &QPdfStream, width: u32, height: u32, grey: bool) {
+    let dict = stream.get_dictionary();
+    dict.set("/Type", pdf.new_name("/XObject"));
+    dict.set("/Subtype", pdf.new_name("/Image"));
+    dict.set("/Width", pdf.new_integer(width.into()));
+    dict.set("/Height", pdf.new_integer(height.into()));
+    dict.set("/BitsPerComponent", pdf.new_integer(8));
+    dict.set("/ColorSpace", pdf.new_name(if grey { "/DeviceGray" } else { "/DeviceRGB" }));
+}
+
 /// The image as a PDF image object, its upright size in pixels, and its orientation.
 fn embed(pdf: &QPdf, path: &Path) -> Result<(QPdfStream, f64, f64, Orientation)> {
+    if is_heic(path)? {
+        // PDF cannot hold HEIC, so the photo is stored as a high-quality JPEG instead.
+        let photo = load_heic(path)?.into_rgb8();
+        let mut jpeg = Vec::new();
+        JpegEncoder::new_with_quality(&mut jpeg, 90).encode_image(&photo).map_err(not_an_image(path))?;
+        let stream = pdf.new_stream(b"");
+        stream.replace_data(jpeg, pdf.new_name("/DCTDecode"), pdf.new_null());
+        describe_image(pdf, &stream, photo.width(), photo.height(), false);
+        return Ok((stream, photo.width().into(), photo.height().into(), Orientation::NoTransforms));
+    }
     let reader = reader(path)?;
     let is_jpeg = reader.format() == Some(ImageFormat::Jpeg);
     let mut decoder = reader.into_decoder().map_err(not_an_image(path))?;
@@ -111,13 +157,7 @@ fn embed(pdf: &QPdf, path: &Path) -> Result<(QPdfStream, f64, f64, Orientation)>
             (pdf.new_stream(flatten_white(&image).into_raw()), false)
         }
     };
-    let dict = stream.get_dictionary();
-    dict.set("/Type", pdf.new_name("/XObject"));
-    dict.set("/Subtype", pdf.new_name("/Image"));
-    dict.set("/Width", pdf.new_integer(width.into()));
-    dict.set("/Height", pdf.new_integer(height.into()));
-    dict.set("/BitsPerComponent", pdf.new_integer(8));
-    dict.set("/ColorSpace", pdf.new_name(if grey { "/DeviceGray" } else { "/DeviceRGB" }));
+    describe_image(pdf, &stream, width, height, grey);
 
     let (w, h) = if turns_sideways(orientation) { (height, width) } else { (width, height) };
     Ok((stream, w.into(), h.into(), orientation))
@@ -496,5 +536,59 @@ mod tests {
         let out = dir.path().join("b.png");
         assert!(matches!(convert_image(&bad, opts(OutFormat::Png), &out), Err(Error::NotAnImage(_))));
         assert!(!out.exists());
+    }
+
+    #[test]
+    fn heic_photo_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = load_upright(&fixture_heic(dir.path(), "IMG_0001.HEIC")).unwrap().to_rgba8();
+        assert_eq!((img.width(), img.height()), (256, 128));
+        assert!(close(rgb(&img, 60, 30), RED), "{:?}", rgb(&img, 60, 30));
+        assert!(close(rgb(&img, 190, 30), GREEN));
+        assert!(close(rgb(&img, 60, 100), BLUE));
+        assert!(close(rgb(&img, 190, 100), YELLOW));
+    }
+
+    #[test]
+    fn heic_is_recognised_by_content_not_by_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = load_upright(&fixture_heic(dir.path(), "renamed.jpg")).unwrap();
+        assert_eq!((img.width(), img.height()), (256, 128));
+    }
+
+    #[test]
+    fn broken_heic_names_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let bad = dir.path().join("bad.heic");
+        std::fs::write(&bad, "not a photo").unwrap();
+        assert!(matches!(load_upright(&bad), Err(Error::NotAnImage(p)) if p == bad));
+        // A real header followed by nothing useful.
+        let cut = dir.path().join("cut.heic");
+        let whole = std::fs::read(fixture_heic(dir.path(), "whole.heic")).unwrap();
+        std::fs::write(&cut, &whole[..60]).unwrap();
+        assert!(matches!(load_upright(&cut), Err(Error::NotAnImage(_))));
+    }
+
+    #[test]
+    fn heic_goes_into_a_pdf_as_a_jpeg() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("out.pdf");
+        images_to_pdf(&[fixture_heic(dir.path(), "a.heic")], PageSize::Fit, &out).unwrap();
+        let src = Source::plain(&out);
+        let info = test_renderer().info(&src).unwrap();
+        assert_eq!((info.pages[0].width, info.pages[0].height), (256.0, 128.0));
+        let page = test_renderer().page_image(&src, 0, 256).unwrap();
+        assert!(close(rgb(&page, 60, 30), RED) && close(rgb(&page, 190, 100), YELLOW), "{:?}", rgb(&page, 60, 30));
+        // Stored compressed, not as raw pixels.
+        assert!(std::fs::read(&out).unwrap().windows(10).any(|w| w == b"/DCTDecode"));
+    }
+
+    #[test]
+    fn heic_converts_to_jpeg() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("a.jpg");
+        convert_image(&fixture_heic(dir.path(), "a.heic"), opts(OutFormat::Jpeg), &out).unwrap();
+        assert_eq!(format_of(&out), Some(ImageFormat::Jpeg));
+        assert_eq!(image::image_dimensions(&out).unwrap(), (256, 128));
     }
 }

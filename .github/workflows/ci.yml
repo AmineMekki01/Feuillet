@@ -34,3 +34,8 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: cargo test --manifest-path src-tauri/Cargo.toml
+      # Shows whether the Windows built-in recognition was really exercised or skipped
+      # because this machine has no recognition language installed.
+      - name: Windows OCR
+        if: runner.os == 'Windows'
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib windows_engine -- --nocapture

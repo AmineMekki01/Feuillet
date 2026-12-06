@@ -5,7 +5,7 @@
 //   node scripts/fetch-pdfium.mjs --target x86_64-apple-darwin  cross build (Rust target triple)
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,7 +45,7 @@ const [member, file] = LIBRARY[os];
 const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "src-tauri", "resources", "pdfium");
 const dest = join(dir, file);
 const stamp = join(dir, ".fetched");
-const want = `${RELEASE} ${key}`;
+const want = `${RELEASE} ${key} +licenses`;
 
 if (existsSync(dest) && existsSync(stamp) && readFileSync(stamp, "utf8") === want) process.exit(0);
 
@@ -61,9 +61,15 @@ const work = mkdtempSync(join(tmpdir(), "pdfium-"));
 try {
   writeFileSync(join(work, "pdfium.tgz"), archive);
   // Relative paths + cwd so Windows tar does not read "C:" as a remote host.
-  execFileSync("tar", ["-xzf", "pdfium.tgz", member], { cwd: work, stdio: "inherit" });
+  execFileSync("tar", ["-xzf", "pdfium.tgz", member, "LICENSE", "licenses"], { cwd: work, stdio: "inherit" });
   mkdirSync(dir, { recursive: true });
   copyFileSync(join(work, member), dest);
+  // PDFium's own license and those of the libraries built into it, shipped beside the library.
+  const parts = [`pdfium-binaries (the PDFium build used here)\n\n${readFileSync(join(work, "LICENSE"), "utf8")}`];
+  for (const name of readdirSync(join(work, "licenses")).sort()) {
+    parts.push(`${name.replace(/\.[^.]+$/, "")} (part of PDFium)\n\n${readFileSync(join(work, "licenses", name), "utf8")}`);
+  }
+  writeFileSync(join(dir, "pdfium-LICENSE.txt"), parts.join(`\n\n${"-".repeat(72)}\n\n`));
   writeFileSync(stamp, want);
 } finally {
   rmSync(work, { recursive: true, force: true });

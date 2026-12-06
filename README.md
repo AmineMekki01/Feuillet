@@ -48,4 +48,4 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Licenses of the software Feuillet is built on are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and inside the app under "Open-source licenses".

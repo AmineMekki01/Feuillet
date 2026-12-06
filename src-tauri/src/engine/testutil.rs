@@ -213,3 +213,11 @@ pub fn fixture_text(dir: &Path, name: &str, lines: &[(&str, f64, f64, f64)]) -> 
     pdf.writer().write(&path).unwrap();
     path
 }
+
+/// A real 256 x 128 HEIC file (as an iPhone would write): red top-left, green top-right,
+/// blue bottom-left, yellow bottom-right. Copied into `dir` under `name`.
+pub fn fixture_heic(dir: &Path, name: &str) -> PathBuf {
+    let path = dir.join(name);
+    std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/quadrants.heic"), &path).unwrap();
+    path
+}

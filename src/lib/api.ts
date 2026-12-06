@@ -50,7 +50,7 @@ export function pdfToImages(
   return invoke("pdf_to_images", { source, pages, dpi, format, outDir, stem, onProgress: channel });
 }
 
-export const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff"];
+export const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "heic", "heif"];
 
 /** One file per entry of `parts` (0-based pages). Resolves to the paths written. */
 export function split(source: Source, parts: number[][], outDir: string, stem: string): Promise<string[]> {

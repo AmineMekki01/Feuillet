@@ -28,6 +28,7 @@ pdfium-render = "0.9"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
 qpdf = { version = "0.3", features = ["vendored"] }
 oar-ocr = "0.11"
+heic-rs = "0.1"
 
 [dev-dependencies]
 tempfile = "3"

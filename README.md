@@ -14,7 +14,7 @@ A free, offline PDF and image toolkit for macOS, Windows and Linux. Everything h
 | Protect | Add a password, or remove one you know |
 | Images to PDF | Put photos or scans into one PDF |
 | PDF to images | Save pages as PNG or JPEG |
-| Convert images | Change format (JPG, PNG, WebP) or size of many images at once |
+| Convert images | Change format (JPG, PNG, WebP) or size of many images at once. Reads iPhone photos (HEIC). |
 
 Feuillet never changes your original files. Results are saved as new files.
 

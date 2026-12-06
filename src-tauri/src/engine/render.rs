@@ -150,6 +150,19 @@ impl Renderer {
         doc.pages().get(page as PdfPageIndex).unwrap().text().unwrap().all()
     }
 
+    /// (left, bottom, right, top) in points of each run of text PDFium finds on a page.
+    #[cfg(test)]
+    pub fn text_boxes(&self, src: &Source, page: u32) -> Vec<(f32, f32, f32, f32)> {
+        let doc = self.load(src).unwrap();
+        let page = doc.pages().get(page as PdfPageIndex).unwrap();
+        let text = page.text().unwrap();
+        text.segments()
+            .iter()
+            .map(|s| s.bounds())
+            .map(|b| (b.left().value, b.bottom().value, b.right().value, b.top().value))
+            .collect()
+    }
+
     fn render(&self, src: &Source, page: u32, scale_for_width: impl Fn(f32) -> f32) -> Result<RgbaImage> {
         let doc = self.load(src)?;
         let missing = || Error::NoSuchPage { path: src.path.clone(), page };

@@ -140,6 +140,28 @@ export async function signatureFromImage(path: string): Promise<Blob> {
   return new Blob([bytes], { type: "image/png" });
 }
 
+export type RedactKind = "Bank" | "Card" | "Email" | "Phone" | "SocialSecurity" | "Name" | "Address" | "Date" | "Document";
+
+/** Areas over everything of the given kinds, and over the given words, in the whole PDF. */
+export function redactFind(source: Source, kinds: RedactKind[], words: string[]): Promise<Placement[]> {
+  return invoke("redact_find", { source, kinds, words });
+}
+
+/** The same search in a picture, whose text is read first. */
+export function redactFindImage(path: string, kinds: RedactKind[], words: string[]): Promise<Placement[]> {
+  return invoke("redact_find_image", { path, kinds, words });
+}
+
+/** Saves a copy of the PDF where every area is blacked out with nothing underneath. */
+export function redactPdf(source: Source, areas: Placement[], out: string): Promise<void> {
+  return invoke("redact_pdf", { source, areas, out });
+}
+
+/** Saves a copy of a picture with every area blacked out: a JPEG if `out` ends in .jpg, else a PNG. */
+export function redactImage(path: string, areas: Placement[], out: string): Promise<void> {
+  return invoke("redact_image", { path, areas, out });
+}
+
 export type CompressLevel = "Light" | "Balanced" | "Strong";
 
 export function compressBatch(sources: Source[], level: CompressLevel, outDir: string, onEvent: (e: JobEvent) => void) {

@@ -5,6 +5,7 @@ pub mod images;
 pub mod ocr;
 pub mod output;
 pub mod protect;
+pub mod redact;
 pub mod batch;
 pub mod compress;
 pub mod render;

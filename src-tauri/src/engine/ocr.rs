@@ -19,6 +19,10 @@ pub struct Line {
     pub y: f64,
     pub w: f64,
     pub h: f64,
+    /// Where each word of `text` is (left, top, right, bottom, same measure), from the
+    /// engines that say so. Empty otherwise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<[f64; 4]>,
 }
 
 /// PaddleOCR (PP-OCRv5 models run by ONNX Runtime). Works on every system.
@@ -61,6 +65,7 @@ impl Paddle {
                     y: top / height,
                     w: (right - left) / width,
                     h: (bottom - top) / height,
+                    words: Vec::new(),
                 })
             })
             .collect();
@@ -138,8 +143,11 @@ pub fn read_with_system(image: &RgbImage) -> Result<Vec<Line>> {
         let text = line.Text().map_err(failed)?.to_string();
         // A line has no box of its own: take the area covered by its words.
         let (mut left, mut top, mut right, mut bottom) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        let mut words = Vec::new();
         for word in line.Words().map_err(failed)? {
             let b = word.BoundingRect().map_err(failed)?;
+            let (across, down) = (|v: f32| f64::from(v) / f64::from(width), |v: f32| f64::from(v) / f64::from(height));
+            words.push([across(b.X), down(b.Y), across(b.X + b.Width), down(b.Y + b.Height)]);
             left = left.min(b.X);
             top = top.min(b.Y);
             right = right.max(b.X + b.Width);
@@ -152,6 +160,7 @@ pub fn read_with_system(image: &RgbImage) -> Result<Vec<Line>> {
                 y: f64::from(top) / f64::from(height),
                 w: f64::from(right - left) / f64::from(width),
                 h: f64::from(bottom - top) / f64::from(height),
+                words,
             });
         }
     }
@@ -163,7 +172,7 @@ pub fn read_with_system(image: &RgbImage) -> Result<Vec<Line>> {
 pub fn read_with_system(image: &RgbImage) -> Result<Vec<Line>> {
     use objc2::rc::Retained;
     use objc2::AnyThread;
-    use objc2_foundation::{NSArray, NSData, NSDictionary, NSString};
+    use objc2_foundation::{NSArray, NSData, NSDictionary, NSRange, NSString};
     use objc2_vision::{VNImageRequestHandler, VNRecognizeTextRequest, VNRequest, VNRequestTextRecognitionLevel};
 
     // Vision takes an encoded image; PNG keeps the page exactly as rendered.
@@ -192,7 +201,23 @@ pub fn read_with_system(image: &RgbImage) -> Result<Vec<Line>> {
         .unwrap_or_default()
         .into_iter()
         .filter_map(|seen| {
-            let text = seen.topCandidates(1).firstObject()?.string().to_string();
+            let best = seen.topCandidates(1).firstObject()?;
+            let text = best.string().to_string();
+            // Vision can say where any part of the line is; ask for each word. It counts
+            // positions in UTF-16 units.
+            let mut words = Vec::new();
+            let mut from = 0;
+            for word in text.split_whitespace() {
+                let start = from + text[from..].find(word)?;
+                from = start + word.len();
+                let range = NSRange::new(text[..start].encode_utf16().count(), word.encode_utf16().count());
+                let Ok(found) = (unsafe { best.boundingBoxForRange_error(range) }) else {
+                    words.clear();
+                    break;
+                };
+                let w = unsafe { found.boundingBox() };
+                words.push([w.origin.x, 1.0 - (w.origin.y + w.size.height), w.origin.x + w.size.width, 1.0 - w.origin.y]);
+            }
             // Vision measures from the bottom-left corner, in fractions of the image;
             // we measure from the top-left.
             let b = unsafe { seen.boundingBox() };
@@ -202,6 +227,7 @@ pub fn read_with_system(image: &RgbImage) -> Result<Vec<Line>> {
                 y: 1.0 - (b.origin.y + b.size.height),
                 w: b.size.width,
                 h: b.size.height,
+                words,
             })
         })
         .collect();
@@ -295,7 +321,7 @@ mod tests {
     use crate::engine::testutil::*;
 
     fn line(text: &str, x: f64, y: f64, w: f64, h: f64) -> Line {
-        Line { text: text.into(), x, y, w, h }
+        Line { text: text.into(), x, y, w, h, words: Vec::new() }
     }
 
     /// The fixture page drawn the way the app draws pages before reading them.

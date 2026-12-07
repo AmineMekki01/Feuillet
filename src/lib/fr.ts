@@ -155,6 +155,46 @@ export const fr: Record<string, string> = {
   "Originals are kept; stamped copies are saved next to them.":
     "Les originaux sont conservés ; les copies sont enregistrées à côté.",
 
+  // Redact
+  "Redact": "Caviarder",
+  "Black out names, bank details or any area of a PDF or image, for good.":
+    "Noircissez des noms, des coordonnées bancaires ou toute zone d'un PDF ou d'une image, définitivement.",
+  "Page, drag to hide an area": "Page, glissez pour masquer une zone",
+  "Hidden area, drag to move": "Zone masquée, glissez pour déplacer",
+  "Remove this area": "Retirer cette zone",
+  "Hide by hand": "Masquer à la main",
+  "Drag on the page to draw a box over what to hide.": "Glissez sur la page pour tracer un cadre sur ce qu'il faut masquer.",
+  "Find automatically": "Trouver automatiquement",
+  "Bank account numbers (IBAN, RIB)": "Numéros de compte bancaire (IBAN, RIB)",
+  "Card numbers": "Numéros de carte",
+  "French social security numbers": "Numéros de sécurité sociale",
+  "Email addresses": "Adresses e-mail",
+  "Phone numbers": "Numéros de téléphone",
+  "Words or names to hide, one per line": "Mots ou noms à masquer, un par ligne",
+  "Find in the whole document": "Chercher dans tout le document",
+  "Searching…": "Recherche…",
+  "{n} area found. Check each one before saving.": "{n} zone trouvée. Vérifiez-la avant d'enregistrer.",
+  "{n} areas found. Check each one before saving.": "{n} zones trouvées. Vérifiez-les avant d'enregistrer.",
+  "Nothing found. You can still hide by hand.": "Rien trouvé. Vous pouvez toujours masquer à la main.",
+  "Names after a title or label (Mr, Mme, Name:)": "Noms après un titre ou un libellé (M., Mme, Nom :)",
+  "Street addresses and postcodes": "Adresses postales et codes postaux",
+  "Find in this picture": "Chercher dans cette image",
+  "Scans and photos are read first. Names and addresses are found by how they are written, so check what was missed.":
+    "Les numérisations et les photos sont d'abord lues. Les noms et adresses sont repérés d'après leur forme : vérifiez ce qui a pu être oublié.",
+  "Identity document numbers": "Numéros de pièces d'identité",
+  "Dates, such as a date of birth": "Dates, comme une date de naissance",
+  "Page {page}": "Page {page}",
+  "Remove all": "Tout retirer",
+  "{n} area to hide": "{n} zone à masquer",
+  "{n} areas to hide": "{n} zones à masquer",
+  "Save redacted PDF": "Enregistrer le PDF caviardé",
+  "Save redacted image": "Enregistrer l'image caviardée",
+  "a PDF or an image": "un PDF ou une image",
+  "Saved as a new picture. Details stored inside a photo, such as where it was taken, are removed too.":
+    "Enregistrée comme nouvelle image. Les détails contenus dans une photo, comme le lieu de la prise de vue, sont retirés aussi.",
+  "Pages with a hidden area are saved as pictures, so nothing is left underneath. Their text can no longer be selected.":
+    "Les pages comportant une zone masquée sont enregistrées en image : rien ne reste en dessous. Leur texte n'est plus sélectionnable.",
+
   // Sign
   "Sign": "Signer",
   "Draw or import your signature and place it on a PDF.": "Dessinez ou importez votre signature et placez-la sur un PDF.",

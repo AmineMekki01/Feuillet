@@ -143,6 +143,42 @@ impl Renderer {
         Ok(written)
     }
 
+    /// Every character PDFium reads, page by page, with its box (left, top, right, bottom)
+    /// as the reader sees the page: fractions of its width and height from the top-left.
+    /// Characters with no box of their own, such as line ends, get an empty one.
+    pub fn page_chars(&self, src: &Source) -> Result<Vec<Vec<(char, [f64; 4])>>> {
+        let doc = self.load(src)?;
+        let failed = |e: PdfiumError| Error::Other(format!("Could not read the text: {e}"));
+        let mut pages = Vec::new();
+        for page in doc.pages().iter() {
+            // PDFium maps page points to pixels of a drawing, turning and cropping the
+            // page as a viewer would. A drawing this large keeps the rounding negligible.
+            let scale = 20000.0 / page.width().value.max(page.height().value).max(1.0);
+            let (w, h) = ((page.width().value * scale).round(), (page.height().value * scale).round());
+            let config = PdfRenderConfig::new().set_target_size(w as Pixels, h as Pixels);
+            let text = page.text().map_err(failed)?;
+            let mut chars = Vec::new();
+            for c in text.chars().iter() {
+                let Some(letter) = c.unicode_char() else { continue };
+                let corners = c.loose_bounds().ok().and_then(|b| {
+                    let a = page.points_to_pixels(b.left(), b.bottom(), &config).ok()?;
+                    let z = page.points_to_pixels(b.right(), b.top(), &config).ok()?;
+                    Some((a, z))
+                });
+                chars.push((letter, match corners {
+                    Some(((x0, y0), (x1, y1))) => {
+                        let (x0, x1, y0, y1) = (f64::from(x0), f64::from(x1), f64::from(y0), f64::from(y1));
+                        let (w, h) = (f64::from(w), f64::from(h));
+                        [x0.min(x1) / w, y0.min(y1) / h, x0.max(x1) / w, y0.max(y1) / h]
+                    }
+                    None => [0.0; 4],
+                }));
+            }
+            pages.push(chars);
+        }
+        Ok(pages)
+    }
+
     /// The text PDFium reads from one page.
     #[cfg(test)]
     pub fn page_text(&self, src: &Source, page: u32) -> String {

@@ -9,6 +9,7 @@ use crate::engine::images::{
 use crate::engine::ocr::{self, Engines, Line, NativeEngine};
 use crate::engine::output::{free_stem, numbered, unique_path};
 use crate::engine::protect::{protect, unlock};
+use crate::engine::redact::{chars_of_lines, find, redact, Kind};
 use crate::engine::render::{to_jpeg, PageFormat, PdfInfo, Renderer};
 use crate::engine::sign::{ink_from_photo, place_image, Placement};
 use crate::engine::source::Source;
@@ -136,6 +137,101 @@ pub async fn signature_from_image(path: PathBuf) -> Result<Response> {
         Ok(Response::new(png.into_inner()))
     })
     .await
+}
+
+// ---- Redaction ----------------------------------------------------------------------
+
+/// The engine used to read scans and photos here: the system's own where there is one.
+fn reader() -> NativeEngine {
+    if ocr::system_available() { NativeEngine::System } else { NativeEngine::Paddle }
+}
+
+type PageText = Vec<Vec<(char, [f64; 4])>>;
+/// Which file a text was read from: path, password, and its date and size so an edited
+/// file is read again.
+type ReadFrom = (PathBuf, Option<String>, Option<std::time::SystemTime>, u64);
+
+/// The text of the file last searched, so that searching it again with other choices,
+/// or after it was read ahead when opened, does not read it a second time.
+#[derive(Default)]
+pub struct RedactText(std::sync::Mutex<Option<(ReadFrom, Arc<PageText>)>>);
+pub type SharedRedactText = Arc<RedactText>;
+
+impl RedactText {
+    /// The text of `path`, from memory or through `read`. A second caller waits for the
+    /// first one's reading instead of starting its own.
+    fn of(&self, path: &Path, password: Option<&str>, read: impl FnOnce() -> Result<PageText>) -> Result<Arc<PageText>> {
+        let about = std::fs::metadata(path)?;
+        let from: ReadFrom = (path.into(), password.map(Into::into), about.modified().ok(), about.len());
+        let mut kept = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, text)) = kept.as_ref().filter(|(known, _)| *known == from) {
+            return Ok(text.clone());
+        }
+        let text = Arc::new(read()?);
+        *kept = Some((from, text.clone()));
+        Ok(text)
+    }
+}
+
+/// Areas over everything of the given kinds, and over the given words, in the whole PDF.
+/// Pages with no text, such as scans, are read first.
+// ponytail: scanned pages are read one after the other with no progress shown, about a
+// second each. Report progress over a channel if long scans make the wait a problem.
+#[tauri::command]
+pub async fn redact_find(
+    renderer: State<'_, SharedRenderer>,
+    engines: State<'_, SharedEngines>,
+    text: State<'_, SharedRedactText>,
+    source: Source,
+    kinds: Vec<Kind>,
+    words: Vec<String>,
+) -> Result<Vec<Placement>> {
+    let (renderer, engines, text) = (renderer.inner().clone(), engines.inner().clone(), text.inner().clone());
+    blocking(move || {
+        let pages = text.of(&source.path, source.password.as_deref(), || {
+            let mut pages = renderer.page_chars(&source)?;
+            for (index, page) in pages.iter_mut().enumerate() {
+                if page.iter().all(|(c, _)| c.is_whitespace()) {
+                    *page = chars_of_lines(&engines.read(reader(), page_for_reading(&renderer, &source, index as u32)?)?);
+                }
+            }
+            Ok(pages)
+        })?;
+        Ok(find(&pages, &kinds, &words))
+    })
+    .await
+}
+
+/// The same search in a picture, whose text is read first.
+#[tauri::command]
+pub async fn redact_find_image(
+    engines: State<'_, SharedEngines>,
+    text: State<'_, SharedRedactText>,
+    path: PathBuf,
+    kinds: Vec<Kind>,
+    words: Vec<String>,
+) -> Result<Vec<Placement>> {
+    let (engines, text) = (engines.inner().clone(), text.inner().clone());
+    blocking(move || {
+        let pages = text.of(&path, None, || {
+            Ok(vec![chars_of_lines(&engines.read(reader(), flatten_white(&load_upright(&path)?))?)])
+        })?;
+        Ok(find(&pages, &kinds, &words))
+    })
+    .await
+}
+
+/// Saves a copy of the PDF where every area is blacked out with nothing underneath.
+#[tauri::command]
+pub async fn redact_pdf(renderer: State<'_, SharedRenderer>, source: Source, areas: Vec<Placement>, out: PathBuf) -> Result<()> {
+    let renderer = renderer.inner().clone();
+    blocking(move || redact(&renderer, &source, &areas, &out)).await
+}
+
+/// Saves a copy of a picture with every area blacked out.
+#[tauri::command]
+pub async fn redact_image(path: PathBuf, areas: Vec<Placement>, out: PathBuf) -> Result<()> {
+    blocking(move || crate::engine::redact::redact_image(&path, &areas, &out)).await
 }
 
 // ---- Text recognition ---------------------------------------------------------------

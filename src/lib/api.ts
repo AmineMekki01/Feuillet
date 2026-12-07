@@ -152,6 +152,11 @@ export function redactPdf(source: Source, areas: Placement[], out: string): Prom
   return invoke("redact_pdf", { source, areas, out });
 }
 
+/** Saves a copy of a picture with every area blacked out: a JPEG if `out` ends in .jpg, else a PNG. */
+export function redactImage(path: string, areas: Placement[], out: string): Promise<void> {
+  return invoke("redact_image", { path, areas, out });
+}
+
 export type CompressLevel = "Light" | "Balanced" | "Strong";
 
 export function compressBatch(sources: Source[], level: CompressLevel, outDir: string, onEvent: (e: JobEvent) => void) {

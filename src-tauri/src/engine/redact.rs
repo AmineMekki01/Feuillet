@@ -1,10 +1,12 @@
 //! Hiding parts of pages for good, and finding what to hide.
 use super::error::{Error, Result};
+use super::images::{flatten_white, load_upright};
 use super::output::write_atomic;
 use super::render::{to_jpeg, Renderer};
 use super::sign::Placement;
 use super::source::{open, Source};
 use super::stamp::view;
+use image::RgbaImage;
 use regex::Regex;
 use serde::Deserialize;
 use std::path::Path;
@@ -21,12 +23,7 @@ const DPI: u32 = 200;
 // recognition brings that back). Removing only the covered text and image pixels would
 // keep the rest of the page as text, at the price of parsing every content stream.
 pub fn redact(renderer: &Renderer, src: &Source, areas: &[Placement], out: &Path) -> Result<()> {
-    if areas.is_empty() {
-        return Err(Error::Empty);
-    }
-    if areas.iter().any(|a| ![a.x, a.y, a.w, a.h].iter().all(|v| v.is_finite()) || a.w <= 0.0 || a.h <= 0.0) {
-        return Err(Error::Other("An area has no size or position".into()));
-    }
+    check(areas)?;
     let pdf = open(src)?;
     let pages = pdf.get_pages()?;
     if let Some(missing) = areas.iter().find(|a| a.page as usize >= pages.len()) {
@@ -38,18 +35,7 @@ pub fn redact(renderer: &Renderer, src: &Source, areas: &[Placement], out: &Path
     for index in affected {
         let mut picture = renderer.page_at_dpi(src, index, DPI)?;
         let (w, h) = (picture.width(), picture.height());
-        for area in areas.iter().filter(|a| a.page == index) {
-            // Rounded outwards: a box never covers less than what was asked.
-            let edge = |fraction: f64, side: u32, up: bool| {
-                let at = fraction * f64::from(side);
-                (if up { at.ceil() } else { at.floor() }).clamp(0.0, f64::from(side)) as u32
-            };
-            for y in edge(area.y, h, false)..edge(area.y + area.h, h, true) {
-                for x in edge(area.x, w, false)..edge(area.x + area.w, w, true) {
-                    picture.put_pixel(x, y, image::Rgba([0, 0, 0, 255]));
-                }
-            }
-        }
+        black_out(&mut picture, areas.iter().filter(|a| a.page == index));
         let image = pdf.new_stream(b"");
         image.replace_data(to_jpeg(picture, 85)?, pdf.new_name("/DCTDecode"), pdf.new_null());
         let about = image.get_dictionary();
@@ -86,6 +72,54 @@ pub fn redact(renderer: &Renderer, src: &Source, areas: &[Placement], out: &Path
         }
     }
     write_atomic(out, &[&src.path], |tmp| Ok(pdf.writer().write(tmp)?))
+}
+
+fn check(areas: &[Placement]) -> Result<()> {
+    if areas.is_empty() {
+        return Err(Error::Empty);
+    }
+    if areas.iter().any(|a| ![a.x, a.y, a.w, a.h].iter().all(|v| v.is_finite()) || a.w <= 0.0 || a.h <= 0.0) {
+        return Err(Error::Other("An area has no size or position".into()));
+    }
+    Ok(())
+}
+
+/// Paints every area black.
+fn black_out<'a>(picture: &mut RgbaImage, areas: impl Iterator<Item = &'a Placement>) {
+    let (w, h) = (picture.width(), picture.height());
+    // Rounded outwards: a box never covers less than what was asked.
+    let edge = |fraction: f64, side: u32, up: bool| {
+        let at = fraction * f64::from(side);
+        (if up { at.ceil() } else { at.floor() }).clamp(0.0, f64::from(side)) as u32
+    };
+    for area in areas {
+        for y in edge(area.y, h, false)..edge(area.y + area.h, h, true) {
+            for x in edge(area.x, w, false)..edge(area.x + area.w, w, true) {
+                picture.put_pixel(x, y, image::Rgba([0, 0, 0, 255]));
+            }
+        }
+    }
+}
+
+/// Writes a copy of the picture `src` with every area black (`page` is ignored). The copy
+/// is upright and carries none of the original's hidden details, such as where and when a
+/// photo was taken. It is a JPEG if `out` ends in .jpg or .jpeg, a PNG otherwise.
+pub fn redact_image(src: &Path, areas: &[Placement], out: &Path) -> Result<()> {
+    check(areas)?;
+    let mut picture = load_upright(src)?.into_rgba8();
+    black_out(&mut picture, areas.iter());
+    let jpeg = out.extension().and_then(|e| e.to_str()).is_some_and(|e| ["jpg", "jpeg"].contains(&e.to_ascii_lowercase().as_str()));
+    write_atomic(out, &[src], |tmp| {
+        if jpeg {
+            // JPEG has no transparency: show the picture over white.
+            let flat = flatten_white(&image::DynamicImage::ImageRgba8(picture));
+            Ok(std::fs::write(tmp, to_jpeg(image::DynamicImage::ImageRgb8(flat).into_rgba8(), 92)?)?)
+        } else {
+            let mut png = std::io::Cursor::new(Vec::new());
+            picture.write_to(&mut png, image::ImageFormat::Png).map_err(|e| Error::Other(format!("Could not write the image: {e}")))?;
+            Ok(std::fs::write(tmp, png.into_inner())?)
+        }
+    })
 }
 
 /// What can be looked for automatically.
@@ -409,6 +443,29 @@ mod tests {
         assert!(page.get_pixel(350, 75).0[0] < 30 && page.get_pixel(350, 225).0[0] > 225 && page.get_pixel(250, 75).0[0] > 225);
         let other = test_renderer().page_at_dpi(&Source::plain(&out), 1, 72).unwrap();
         assert_eq!((other.width(), other.height()), (400, 300));
+    }
+
+    #[test]
+    fn a_picture_is_blacked_out_upright_and_loses_its_hidden_details() {
+        let dir = tempfile::tempdir().unwrap();
+        // Stored on its side with a note saying how to turn it; shown, red is top-left.
+        let src = fixture_jpeg_exif(dir.path(), "photo.jpg", 6);
+        assert!(std::fs::read(&src).unwrap().windows(4).any(|w| w == b"Exif"));
+        let shown = load_upright(&src).unwrap().into_rgb8();
+        let top_left = Placement { page: 0, x: 0.0, y: 0.0, w: 0.25, h: 0.25 };
+        for name in ["out.jpg", "out.png"] {
+            let out = dir.path().join(name);
+            redact_image(&src, &[top_left.clone()], &out).unwrap();
+            assert!(!std::fs::read(&out).unwrap().windows(4).any(|w| w == b"Exif"));
+            let done = image::open(&out).unwrap().into_rgb8();
+            assert_eq!(done.dimensions(), shown.dimensions());
+            let (w, h) = done.dimensions();
+            assert!(done.get_pixel(w / 8, h / 8).0.iter().all(|&v| v < 30), "{name}");
+            let (kept, was) = (done.get_pixel(w * 3 / 4, h * 3 / 4).0, shown.get_pixel(w * 3 / 4, h * 3 / 4).0);
+            assert!(close(kept, was), "{name}: {kept:?} {was:?}");
+        }
+        assert!(matches!(redact_image(&src, &[], &dir.path().join("no.png")), Err(Error::Empty)));
+        assert!(matches!(redact_image(&src, &[top_left], &src), Err(Error::OutputIsInput(_))));
     }
 
     #[test]

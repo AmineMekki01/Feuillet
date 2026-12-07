@@ -2,7 +2,8 @@
   import { save } from "@tauri-apps/plugin-dialog";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import {
-    errorText, fileName, folderOf, isAppError, joinPath, pdfInfo, redactFind, redactPdf, renderThumb, stem, withPassword,
+    errorText, extension, fileName, folderOf, IMAGE_EXTENSIONS, imageThumb, isAppError, joinPath, pdfInfo, redactFind, redactImage, redactPdf,
+    renderThumb, stem, withPassword,
     type PageInfo, type Placement, type RedactKind, type Source,
   } from "../lib/api";
   import DropZone from "../lib/DropZone.svelte";
@@ -12,6 +13,8 @@
   type Area = Placement & { id: number; found: boolean };
 
   let source = $state<Source | null>(null);
+  /** A picture file instead of a PDF: one "page", hidden by hand only. */
+  const picture = $derived(!!source && IMAGE_EXTENSIONS.includes(extension(source.path)));
   let info = $state<PageInfo[]>([]);
   let page = $state(0);
   let pageUrl = $state("");
@@ -48,7 +51,7 @@
     if (!source) return;
     let made = "";
     let gone = false;
-    renderThumb($state.snapshot(source), page, 1000).then(
+    (picture ? imageThumb(source.path, 1000) : renderThumb($state.snapshot(source), page, 1000)).then(
       (blob) => {
         if (!gone) pageUrl = made = URL.createObjectURL(blob);
       },
@@ -64,7 +67,13 @@
     const next: Source = { path };
     problem = saved = "";
     try {
-      info = (await withPassword(next, pdfInfo)).pages;
+      if (IMAGE_EXTENSIONS.includes(extension(path))) {
+        // Only its shape is needed here, to lay the page out before it is drawn.
+        const { width, height } = await createImageBitmap(await imageThumb(path, 1000));
+        info = [{ width, height, rotation: 0 }];
+      } else {
+        info = (await withPassword(next, pdfInfo)).pages;
+      }
       source = next;
       page = 0;
       areas = [];
@@ -136,15 +145,18 @@
 
   async function write() {
     if (!source) return;
+    // Photos stay JPEG; anything else becomes a PNG, which loses nothing.
+    const type = !picture ? "pdf" : ["jpg", "jpeg", "heic", "heif"].includes(extension(source.path)) ? "jpg" : "png";
     const out = await save({
-      defaultPath: joinPath(folderOf(source.path), `${stem(source.path)}-redacted.pdf`),
-      filters: [{ name: "PDF", extensions: ["pdf"] }],
+      defaultPath: joinPath(folderOf(source.path), `${stem(source.path)}-redacted.${type}`),
+      filters: [{ name: type.toUpperCase(), extensions: [type] }],
     });
     if (!out) return;
     busy = true;
     problem = saved = "";
     try {
-      await redactPdf($state.snapshot(source), areas.map(({ page, x, y, w, h }) => ({ page, x, y, w, h })), out);
+      const boxes = areas.map(({ page, x, y, w, h }) => ({ page, x, y, w, h }));
+      await (picture ? redactImage(source.path, boxes, out) : redactPdf($state.snapshot(source), boxes, out));
       saved = out;
     } catch (e) {
       problem = errorText(e);
@@ -157,14 +169,16 @@
 <section class="tool">
   <div class="work">
     {#if !source}
-      <DropZone accept={["pdf"]} multiple={false} label={t("a PDF file")} onfiles={load} />
+      <DropZone accept={["pdf", ...IMAGE_EXTENSIONS]} multiple={false} label={t("a PDF or an image")} onfiles={load} />
     {:else}
       <div class="columns">
         <div class="pageside">
           <div class="row nav">
-            <button onclick={() => page--} disabled={page === 0} aria-label={t("Previous page")}>‹</button>
-            <span>{t("Page {done} of {total}", { done: page + 1, total: info.length })}</span>
-            <button onclick={() => page++} disabled={page >= info.length - 1} aria-label={t("Next page")}>›</button>
+            {#if !picture}
+              <button onclick={() => page--} disabled={page === 0} aria-label={t("Previous page")}>‹</button>
+              <span>{t("Page {done} of {total}", { done: page + 1, total: info.length })}</span>
+              <button onclick={() => page++} disabled={page >= info.length - 1} aria-label={t("Next page")}>›</button>
+            {/if}
             <span class="grow"></span>
             <strong class="name">{fileName(source.path)}</strong>
             <button class="quiet" onclick={() => (source = null)} disabled={busy}>{t("Choose another")}</button>
@@ -203,6 +217,9 @@
           <h2>{t("Hide by hand")}</h2>
           <p class="soft">{t("Drag on the page to draw a box over what to hide.")}</p>
 
+          {#if picture}
+            {#if areas.length}<button class="quiet" onclick={() => (areas = [])}>{t("Remove all")}</button>{/if}
+          {:else}
           <h2>{t("Find automatically")}</h2>
           <fieldset>
             {#each kinds as kind (kind.id)}
@@ -232,6 +249,7 @@
               <button class="quiet" onclick={() => ((areas = []), (searched = null))}>{t("Remove all")}</button>
             </div>
           {/if}
+          {/if}
         </aside>
       </div>
     {/if}
@@ -240,14 +258,18 @@
 
   {#if source}
     <div class="actions row">
-      <span class="soft note">{t("Pages with a hidden area are saved as pictures, so nothing is left underneath. Their text can no longer be selected.")}</span>
+      <span class="soft note">
+        {picture
+          ? t("Saved as a new picture. Details stored inside a photo, such as where it was taken, are removed too.")
+          : t("Pages with a hidden area are saved as pictures, so nothing is left underneath. Their text can no longer be selected.")}
+      </span>
       <span class="grow"></span>
       {#if saved}
         <span class="ok">{t("Saved {name}", { name: fileName(saved) })}</span>
         <button onclick={() => revealItemInDir(saved)}>{t("Show in folder")}</button>
       {/if}
       {#if areas.length}<span class="soft">{count(areas.length, "{n} area to hide", "{n} areas to hide")}</span>{/if}
-      <button class="primary" onclick={write} disabled={busy || areas.length === 0}>{busy ? t("Saving…") : t("Save redacted PDF")}</button>
+      <button class="primary" onclick={write} disabled={busy || areas.length === 0}>{busy ? t("Saving…") : picture ? t("Save redacted image") : t("Save redacted PDF")}</button>
     </div>
   {/if}
 </section>

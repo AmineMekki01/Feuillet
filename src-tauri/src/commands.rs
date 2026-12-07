@@ -160,6 +160,12 @@ pub async fn redact_pdf(renderer: State<'_, SharedRenderer>, source: Source, are
     blocking(move || redact(&renderer, &source, &areas, &out)).await
 }
 
+/// Saves a copy of a picture with every area blacked out.
+#[tauri::command]
+pub async fn redact_image(path: PathBuf, areas: Vec<Placement>, out: PathBuf) -> Result<()> {
+    blocking(move || crate::engine::redact::redact_image(&path, &areas, &out)).await
+}
+
 // ---- Text recognition ---------------------------------------------------------------
 // The window drives recognition one page at a time, so it can show progress and so the
 // Tesseract engine, which runs in the window, fits the same flow.

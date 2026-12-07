@@ -157,7 +157,8 @@ export const fr: Record<string, string> = {
 
   // Redact
   "Redact": "Caviarder",
-  "Black out names, bank details or any area, for good.": "Noircissez des noms, des coordonnées bancaires ou toute zone, définitivement.",
+  "Black out names, bank details or any area of a PDF or image, for good.":
+    "Noircissez des noms, des coordonnées bancaires ou toute zone d'un PDF ou d'une image, définitivement.",
   "Page, drag to hide an area": "Page, glissez pour masquer une zone",
   "Hidden area, drag to move": "Zone masquée, glissez pour déplacer",
   "Remove this area": "Retirer cette zone",
@@ -181,6 +182,10 @@ export const fr: Record<string, string> = {
   "{n} area to hide": "{n} zone à masquer",
   "{n} areas to hide": "{n} zones à masquer",
   "Save redacted PDF": "Enregistrer le PDF caviardé",
+  "Save redacted image": "Enregistrer l'image caviardée",
+  "a PDF or an image": "un PDF ou une image",
+  "Saved as a new picture. Details stored inside a photo, such as where it was taken, are removed too.":
+    "Enregistrée comme nouvelle image. Les détails contenus dans une photo, comme le lieu de la prise de vue, sont retirés aussi.",
   "Pages with a hidden area are saved as pictures, so nothing is left underneath. Their text can no longer be selected.":
     "Les pages comportant une zone masquée sont enregistrées en image : rien ne reste en dessous. Leur texte n'est plus sélectionnable.",
 

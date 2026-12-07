@@ -1,11 +1,12 @@
 //! Hiding parts of pages for good, and finding what to hide.
 use super::error::{Error, Result};
 use super::images::{flatten_white, load_upright};
+use super::ocr::Line;
 use super::output::write_atomic;
 use super::render::{to_jpeg, Renderer};
 use super::sign::Placement;
 use super::source::{open, Source};
-use super::stamp::view;
+use super::stamp::{text_width, view, win_ansi_char};
 use image::RgbaImage;
 use regex::Regex;
 use serde::Deserialize;
@@ -132,6 +133,15 @@ pub enum Kind {
     Phone,
     /// The French social security number.
     SocialSecurity,
+    /// Names that follow a title (Mr, Mme, Dr) or a label (Name:, Nom :).
+    Name,
+    /// Street addresses and postcodes with their town, written the French or English way.
+    Address,
+    /// Full dates, such as a date of birth.
+    Date,
+    /// Numbers of identity papers after a label (N° :, Passport No:), and the machine-
+    /// readable lines at the bottom of identity cards and passports.
+    Document,
 }
 
 /// An optional space, as numbers are printed in groups.
@@ -203,7 +213,28 @@ fn social_security(found: &str) -> bool {
     }
 }
 
+/// One to three words that start with a capital, as names are written.
+const NAMES: &str = r"\p{Lu}[\p{L}'’-]+(?:[ \u{a0}]\p{Lu}[\p{L}'’-]+){0,2}";
+const TITLE: &str = r"(?:M\.|MM\.|Mme|Mlle|Mr\.?|Mrs\.?|Ms\.?|Miss|Dr\.?|Me|Monsieur|Madame|Mademoiselle)";
+const MONTHS: &str = "janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre|\
+                      january|february|march|april|may|june|july|august|september|october|november|december";
+
+/// A name read after a label, without the next label if it was picked up as well
+/// ("Nom : DUPONT Prénom : Jean").
+fn labelled_name(found: &str) -> Option<usize> {
+    const LABELS: [&str; 9] = ["nom", "prénom", "prenom", "prénoms", "prenoms", "name", "surname", "né", "née"];
+    let mut end = found.len();
+    while let Some(word) = found[..end].split([' ', '\u{a0}']).next_back().filter(|w| LABELS.contains(&w.to_lowercase().as_str())) {
+        end = (end - word.len()).saturating_sub(1);
+        if end == 0 {
+            return None;
+        }
+    }
+    Some(found[..end].trim_end().len())
+}
+
 /// The patterns for one kind, each with the check that says how much of a match to keep.
+/// A pattern with a group called `hide` covers only that part of what it matches.
 fn patterns(kind: Kind) -> Vec<(String, fn(&str) -> Option<usize>)> {
     fn all(found: &str) -> Option<usize> {
         Some(found.len())
@@ -222,6 +253,44 @@ fn patterns(kind: Kind) -> Vec<(String, fn(&str) -> Option<usize>)> {
             |f| when(social_security, f),
         )],
         Kind::Email => vec![(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}".into(), all)],
+        // ponytail: names and addresses are recognised by how they are introduced and
+        // written, not understood. A name with no title or label in front, or an address
+        // in another country's style, is missed: the word list and hand-drawn boxes are
+        // for those. Telling names from other words for real needs a language model.
+        Kind::Name => vec![
+            (format!(r"\b{TITLE}[ \u{{a0}}]+(?P<hide>{NAMES})"), all),
+            (
+                format!(r"(?i:\b(?:nom|pr[ée]noms?|nom de famille|nom d'usage|titulaire|name|surname|first name|last name|full name|given names?)[ \u{{a0}}]*:[ \u{{a0}}]*)(?:{TITLE}[ \u{{a0}}]+)?(?P<hide>{NAMES})"),
+                labelled_name,
+            ),
+        ],
+        Kind::Address => vec![
+            // Adresse : everything to the end of the line
+            (r"(?i:\b(?:adresse|address|domicile)[ \u{a0}]*:[ \u{a0}]*)(?P<hide>[^\r\n]{5,80})".into(), |f| Some(f.trim_end().len())),
+            // 14 bis avenue des Lilas
+            (
+                r"(?i)\b\d{1,4}(?:[ \u{a0}]?(?:bis|ter))?,?[ \u{a0}]+(?:rue|avenue|av\.?|boulevard|bd\.?|chemin|impasse|all[ée]e|place|route|quai|cours|square|passage|r[ée]sidence|lotissement)(?:[ \u{a0}]+[\p{L}'’.-]+){1,6}".into(),
+                all,
+            ),
+            // 221 Baker Street
+            (r"\b\d{1,5}[ \u{a0}]+(?:\p{Lu}[\p{L}'’-]*[ \u{a0}]+){1,3}(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way|Place|Pl)\b\.?".into(), all),
+            // 69003 Lyon
+            (r"\b\d{5}[ \u{a0}]+\p{Lu}[\p{L}'’]*(?:[ \u{a0}-]\p{L}[\p{L}'’]*){0,4}".into(), all),
+        ],
+        Kind::Date => vec![
+            (r"\b\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d{2})\b".into(), all),
+            (r"\b\d{4}-\d{2}-\d{2}\b".into(), all),
+            (format!(r"(?i)\b\d{{1,2}}(?:er|st|nd|rd|th)?[ \u{{a0}}]+(?:{MONTHS})[ \u{{a0}}]+\d{{4}}\b"), all),
+        ],
+        Kind::Document => vec![
+            // The lines of capitals, digits and < at the bottom of identity papers.
+            (r"\b[A-Z0-9][A-Z0-9<]{19,}".into(), |f| f.contains('<').then_some(f.len())),
+            // N° : X4RTBPFW4, Passport No: 12AB34567
+            (
+                r"(?i:(?:\bn[°ºo]\.?|\bnum[ée]ro|\bnumber|\bpasse?port|\bpermis|\bcarte|\bid)[^:\r\n]{0,25}:[ \u{a0}]*)(?P<hide>[A-Z0-9]{5,20}\b|\d[\d \u{a0}-]{4,20}\d\b)".into(),
+                |f| f.bytes().any(|b| b.is_ascii_digit()).then_some(f.len()),
+            ),
+        ],
         Kind::Phone => vec![
             // International: +33 6 12 34 56 78, 0033 (0)6 12 34 56 78
             (r"(?:\+|\b00)[1-9]\d{0,2}(?:[ \u{a0}.-]?\(0\))?(?:[ \u{a0}.-]?\d){6,12}\b".into(), all),
@@ -242,7 +311,7 @@ pub fn find(pages: &[Vec<(char, [f64; 4])>], kinds: &[Kind], words: &[String]) -
     let mut searches: Vec<(Regex, fn(&str) -> Option<usize>)> = Vec::new();
     // Most telling first: a match inside an earlier one is dropped, so the digits of an
     // IBAN are not reported again as a phone number.
-    for kind in [Kind::Bank, Kind::Card, Kind::SocialSecurity, Kind::Email, Kind::Phone] {
+    for kind in [Kind::Bank, Kind::Card, Kind::SocialSecurity, Kind::Email, Kind::Phone, Kind::Document, Kind::Date, Kind::Address, Kind::Name] {
         if kinds.contains(&kind) {
             searches.extend(patterns(kind).into_iter().map(|(p, check)| (Regex::new(&p).expect("pattern"), check)));
         }
@@ -265,8 +334,16 @@ pub fn find(pages: &[Vec<(char, [f64; 4])>], kinds: &[Kind], words: &[String]) -
         let starts: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
         let mut taken: Vec<(usize, usize)> = Vec::new();
         for (search, check) in &searches {
-            for found in search.find_iter(&text) {
-                let Some(length) = check(found.as_str()) else { continue };
+            let mut at = 0;
+            while let Some(found) = search.captures_at(&text, at) {
+                let whole = found.get(0).expect("whole match");
+                let found = found.name("hide").unwrap_or(whole);
+                let kept = check(found.as_str());
+                // Go on right after what was kept, not after all that matched, so what a
+                // check gave back ("Nom : DUPONT Prénom : Jean") can start the next find.
+                let next = kept.map_or(whole.end(), |length| found.start() + length);
+                at = next.max(whole.start() + text[whole.start()..].chars().next().map_or(1, char::len_utf8));
+                let Some(length) = kept else { continue };
                 let (from, to) = (found.start(), found.start() + length);
                 if taken.iter().any(|&(a, b)| from < b && a < to) {
                     continue;
@@ -286,11 +363,52 @@ pub fn find(pages: &[Vec<(char, [f64; 4])>], kinds: &[Kind], words: &[String]) -
     areas
 }
 
+/// Recognised lines of a scan or photo as characters with boxes, for `find`. Where the
+/// engine gave a box per word, letters are laid out within their word; otherwise along
+/// the whole line. Either way as a common typeface would space them.
+// ponytail: without word boxes (PaddleOCR) a letter can be off by a letter or two, so
+// those boxes are widened by that much: better to cover a little more than to leave a
+// letter showing. An engine that reports word boxes makes them exact.
+pub fn chars_of_lines(lines: &[Line]) -> Vec<(char, [f64; 4])> {
+    /// Lays `text` out from `left` to `right`, each letter wider by `slack` letters.
+    fn spread(text: &str, [left, top, right, bottom]: [f64; 4], slack: f64, into: &mut Vec<(char, [f64; 4])>) {
+        let widths: Vec<f64> = text.chars().map(|c| win_ansi_char(c).map_or(0.556, |b| text_width(&[b], 1.0))).collect();
+        let total: f64 = widths.iter().sum::<f64>().max(f64::EPSILON);
+        let extra = slack * (right - left) / text.chars().count().max(1) as f64;
+        let mut x = left;
+        for (c, width) in text.chars().zip(widths) {
+            let step = (right - left) * width / total;
+            into.push((c, [(x - extra).max(0.0), top, (x + step + extra).min(1.0), bottom]));
+            x += step;
+        }
+    }
+    let mut chars = Vec::new();
+    for line in lines {
+        let words: Vec<&str> = line.text.split_whitespace().collect();
+        if words.len() == line.words.len() {
+            for (i, (word, place)) in words.iter().zip(&line.words).enumerate() {
+                if i > 0 {
+                    // The gap between two words belongs to both, so a find across them
+                    // is covered without a hole.
+                    let before = line.words[i - 1];
+                    chars.push((' ', [before[2], place[1].min(before[1]), place[0].max(before[2]), place[3].max(before[3])]));
+                }
+                spread(word, *place, 0.0, &mut chars);
+            }
+        } else {
+            spread(&line.text, [line.x, line.y, line.x + line.w, line.y + line.h], 1.5, &mut chars);
+        }
+        chars.push(('\n', [0.0; 4]));
+    }
+    chars
+}
+
 /// One box (left, top, right, bottom) around the letters of each line.
 fn lines(letters: &[(char, [f64; 4])]) -> Vec<[f64; 4]> {
     let mut boxes: Vec<[f64; 4]> = Vec::new();
-    for (c, b) in letters {
-        if c.is_whitespace() || (b[2] <= b[0] && b[3] <= b[1]) {
+    for (_, b) in letters {
+        // Line ends and the like have no box. A space has one only when its place is known.
+        if b[2] <= b[0] && b[3] <= b[1] {
             continue;
         }
         let middle = (b[1] + b[3]) / 2.0;
@@ -353,6 +471,52 @@ mod tests {
         );
         assert_eq!(found("No 2 55 08 14 168 025 38 here", &[Kind::SocialSecurity], &[]), ["2 55 08 14 168 025 38"]);
         assert!(found("No 2 55 08 14 168 025 39 here", &[Kind::SocialSecurity], &[]).is_empty());
+    }
+
+    #[test]
+    fn finds_names_by_their_title_or_label_and_leaves_those_in_place() {
+        let text = "Dear Mme Claire Martin-Durand, M. Dupont and Dr House met. Nom : DUPONT Prénom: Jean. The Name of the game.";
+        assert_eq!(found(text, &[Kind::Name], &[]), ["Claire Martin-Durand", "Dupont", "House", "DUPONT", "Jean"]);
+        assert_eq!(found("Titulaire : M. Jean Dupont, client", &[Kind::Name], &[]), ["Jean Dupont"]);
+    }
+
+    #[test]
+    fn finds_addresses() {
+        let text = "Lives at 14 bis avenue des Lilas, 69003 Lyon. Office: 221 Baker Street, London. Paid 12 euros in 2024.";
+        assert_eq!(found(text, &[Kind::Address], &[]), ["14 bis avenue des Lilas", "221 Baker Street", "69003 Lyon"]);
+        assert_eq!(found("Adresse : 3 chemin du Lac, Annecy ", &[Kind::Address], &[]), ["3 chemin du Lac, Annecy"]);
+    }
+
+    #[test]
+    fn finds_dates_and_document_numbers() {
+        let text = "Born 14.08.1955, seen 1er mars 2024 and 2024-03-01, not 02/03 or 3.14.";
+        assert_eq!(found(text, &[Kind::Date], &[]), ["14.08.1955", "2024-03-01", "1er mars 2024"]);
+        let text = "N° : X4RTBPFW4 then Passport No: 12AB34567 and Facture n° 1234, Nom : DUPONT.";
+        assert_eq!(found(text, &[Kind::Document], &[]), ["X4RTBPFW4", "12AB34567"]);
+        assert_eq!(found("see IDFRADUPONT<<JEAN<<<<<<<<5508147 and ABCDEFGHIJKLMNOPQRSTUVWXYZ", &[Kind::Document], &[]), ["IDFRADUPONT<<JEAN<<<<<<<<5508147"]);
+    }
+
+    #[test]
+    fn recognised_lines_become_letters_along_the_line() {
+        let line = |words| Line { text: "Nom : DUPONT Jean".into(), x: 0.1, y: 0.2, w: 0.8, h: 0.05, words };
+        // Only the line is known: the name is somewhere in its right-hand part, and the
+        // box errs on the wide side.
+        let chars = chars_of_lines(&[line(vec![]), Line { text: "ok".into(), x: 0.1, y: 0.3, w: 0.1, h: 0.05, words: vec![] }]);
+        assert_eq!(chars.iter().map(|c| c.0).collect::<String>(), "Nom : DUPONT Jean\nok\n");
+        let areas = find(&[chars], &[], &["dupont".into()]);
+        assert_eq!(areas.len(), 1);
+        let a = &areas[0];
+        assert!(a.x > 0.2 && a.x < 0.42 && a.x + a.w > 0.72 && a.x + a.w < 0.9 && a.y < 0.2 && a.y + a.h > 0.25, "{a:?}");
+
+        // The engine said where each word is: the box is the word's, wherever that is.
+        let words = vec![[0.1, 0.2, 0.2, 0.25], [0.22, 0.2, 0.23, 0.25], [0.5, 0.2, 0.7, 0.25], [0.72, 0.2, 0.9, 0.25]];
+        let chars = vec![chars_of_lines(&[line(words)])];
+        let a = &find(&chars, &[], &["dupont".into()])[0];
+        assert!((a.x - 0.497).abs() < 1e-9 && (a.x + a.w - 0.703).abs() < 1e-9, "{a:?}");
+        // A find over two words covers the gap between them too.
+        let a = find(&chars, &[], &["dupont jean".into()]);
+        assert_eq!(a.len(), 1);
+        assert!((a[0].x - 0.497).abs() < 1e-9 && (a[0].x + a[0].w - 0.903).abs() < 1e-9, "{a:?}");
     }
 
     #[test]

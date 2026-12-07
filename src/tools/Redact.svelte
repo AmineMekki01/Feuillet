@@ -2,7 +2,7 @@
   import { save } from "@tauri-apps/plugin-dialog";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import {
-    errorText, extension, fileName, folderOf, IMAGE_EXTENSIONS, imageThumb, isAppError, joinPath, pdfInfo, redactFind, redactImage, redactPdf,
+    errorText, extension, fileName, folderOf, IMAGE_EXTENSIONS, imageThumb, isAppError, joinPath, pdfInfo, redactFind, redactFindImage, redactImage, redactPdf,
     renderThumb, stem, withPassword,
     type PageInfo, type Placement, type RedactKind, type Source,
   } from "../lib/api";
@@ -13,7 +13,7 @@
   type Area = Placement & { id: number; found: boolean };
 
   let source = $state<Source | null>(null);
-  /** A picture file instead of a PDF: one "page", hidden by hand only. */
+  /** A picture file instead of a PDF: it has one "page". */
   const picture = $derived(!!source && IMAGE_EXTENSIONS.includes(extension(source.path)));
   let info = $state<PageInfo[]>([]);
   let page = $state(0);
@@ -29,8 +29,12 @@
     { id: "SocialSecurity", label: m("French social security numbers") },
     { id: "Email", label: m("Email addresses") },
     { id: "Phone", label: m("Phone numbers") },
+    { id: "Name", label: m("Names after a title or label (Mr, Mme, Name:)") },
+    { id: "Address", label: m("Street addresses and postcodes") },
+    { id: "Document", label: m("Identity document numbers") },
+    { id: "Date", label: m("Dates, such as a date of birth") },
   ];
-  let wanted = $state<RedactKind[]>(["Bank", "Card", "SocialSecurity"]);
+  let wanted = $state<RedactKind[]>(["Bank", "Card", "SocialSecurity", "Name", "Address", "Document"]);
   let words = $state("");
   let searching = $state(false);
   let searched = $state<number | null>(null);
@@ -71,6 +75,8 @@
         // Only its shape is needed here, to lay the page out before it is drawn.
         const { width, height } = await createImageBitmap(await imageThumb(path, 1000));
         info = [{ width, height, rotation: 0 }];
+        // Start reading its text now, so the search is ready when it is asked for.
+        redactFindImage(path, [], []).catch(() => {});
       } else {
         info = (await withPassword(next, pdfInfo)).pages;
       }
@@ -88,7 +94,9 @@
     searching = true;
     problem = "";
     try {
-      const found = await redactFind($state.snapshot(source), $state.snapshot(wanted), wordList);
+      const found = await (picture
+        ? redactFindImage(source.path, $state.snapshot(wanted), wordList)
+        : redactFind($state.snapshot(source), $state.snapshot(wanted), wordList));
       areas = [...areas.filter((a) => !a.found), ...found.map((a) => ({ ...a, id: nextId++, found: true }))];
       searched = found.length;
       if (found.length) page = Math.min(...found.map((a) => a.page));
@@ -217,9 +225,6 @@
           <h2>{t("Hide by hand")}</h2>
           <p class="soft">{t("Drag on the page to draw a box over what to hide.")}</p>
 
-          {#if picture}
-            {#if areas.length}<button class="quiet" onclick={() => (areas = [])}>{t("Remove all")}</button>{/if}
-          {:else}
           <h2>{t("Find automatically")}</h2>
           <fieldset>
             {#each kinds as kind (kind.id)}
@@ -231,13 +236,14 @@
             <textarea rows="3" bind:value={words} spellcheck="false" autocomplete="off"></textarea>
           </label>
           <button onclick={search} disabled={searching || busy || (wanted.length === 0 && wordList.length === 0)}>
-            {searching ? t("Searching…") : t("Find in the whole document")}
+            {searching ? t("Searching…") : picture ? t("Find in this picture") : t("Find in the whole document")}
           </button>
+          <p class="soft">{t("Scans and photos are read first. Names and addresses are found by how they are written, so check what was missed.")}</p>
           {#if searched !== null}
             <p class="soft" role="status">
               {searched
                 ? count(searched, "{n} area found. Check each one before saving.", "{n} areas found. Check each one before saving.")
-                : t("Nothing found. Scanned pages have no text to search: make them searchable first, or hide by hand.")}
+                : t("Nothing found. You can still hide by hand.")}
             </p>
           {/if}
 
@@ -248,7 +254,6 @@
               {/each}
               <button class="quiet" onclick={() => ((areas = []), (searched = null))}>{t("Remove all")}</button>
             </div>
-          {/if}
           {/if}
         </aside>
       </div>

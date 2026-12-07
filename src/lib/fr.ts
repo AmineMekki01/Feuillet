@@ -175,8 +175,14 @@ export const fr: Record<string, string> = {
   "Searching…": "Recherche…",
   "{n} area found. Check each one before saving.": "{n} zone trouvée. Vérifiez-la avant d'enregistrer.",
   "{n} areas found. Check each one before saving.": "{n} zones trouvées. Vérifiez-les avant d'enregistrer.",
-  "Nothing found. Scanned pages have no text to search: make them searchable first, or hide by hand.":
-    "Rien trouvé. Les pages numérisées n'ont pas de texte où chercher : rendez-les d'abord consultables, ou masquez à la main.",
+  "Nothing found. You can still hide by hand.": "Rien trouvé. Vous pouvez toujours masquer à la main.",
+  "Names after a title or label (Mr, Mme, Name:)": "Noms après un titre ou un libellé (M., Mme, Nom :)",
+  "Street addresses and postcodes": "Adresses postales et codes postaux",
+  "Find in this picture": "Chercher dans cette image",
+  "Scans and photos are read first. Names and addresses are found by how they are written, so check what was missed.":
+    "Les numérisations et les photos sont d'abord lues. Les noms et adresses sont repérés d'après leur forme : vérifiez ce qui a pu être oublié.",
+  "Identity document numbers": "Numéros de pièces d'identité",
+  "Dates, such as a date of birth": "Dates, comme une date de naissance",
   "Page {page}": "Page {page}",
   "Remove all": "Tout retirer",
   "{n} area to hide": "{n} zone à masquer",

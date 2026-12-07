@@ -25,6 +25,7 @@ pub fn run() {
             app.manage(renderer);
             let engines: commands::SharedEngines = Arc::new(engine::ocr::Engines::new(resource_dir(app, "ocr")));
             app.manage(engines);
+            app.manage(commands::SharedRedactText::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -43,6 +44,7 @@ pub fn run() {
             commands::sign_pdf,
             commands::signature_from_image,
             commands::redact_find,
+            commands::redact_find_image,
             commands::redact_pdf,
             commands::redact_image,
             commands::ocr_engines,

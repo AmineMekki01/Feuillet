@@ -126,6 +126,20 @@ export function ocrSaveText(source: Source, text: string, outDir: string): Promi
   return invoke("ocr_save_text", { source, text, outDir });
 }
 
+/** One copy of the signature: page (0-based) and box in fractions of the page from its top-left. */
+export type Placement = { page: number; x: number; y: number; w: number; h: number };
+
+/** Saves a copy of the PDF with the signature picture (PNG bytes) drawn at each placement. */
+export function signPdf(source: Source, image: Uint8Array, placements: Placement[], out: string): Promise<void> {
+  return invoke("sign_pdf", { source, image: Array.from(image), placements, out });
+}
+
+/** A photo or scan of a signature with the paper removed, as a PNG. */
+export async function signatureFromImage(path: string): Promise<Blob> {
+  const bytes = await invoke<ArrayBuffer>("signature_from_image", { path });
+  return new Blob([bytes], { type: "image/png" });
+}
+
 export type CompressLevel = "Light" | "Balanced" | "Strong";
 
 export function compressBatch(sources: Source[], level: CompressLevel, outDir: string, onEvent: (e: JobEvent) => void) {

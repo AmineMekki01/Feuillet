@@ -7,6 +7,7 @@
     type PageInfo, type Placement, type RedactKind, type Source,
   } from "../lib/api";
   import DropZone from "../lib/DropZone.svelte";
+  import { clampZoom, MAX_ZOOM, MIN_ZOOM, pinch } from "../lib/zoom";
   import { count, m, t } from "../lib/i18n.svelte";
 
   /** `found` marks areas the search added, so searching again replaces them. */
@@ -50,12 +51,16 @@
   );
   const wordList = $derived(words.split("\n").map((w) => w.trim()).filter(Boolean));
 
+  // How large the page is shown: 1 fills the column. Zoomed in, it is drawn finer.
+  let zoom = $state(1);
+  const sharp = $derived(zoom > 1.5 ? 2400 : 1000);
+
   // Draw the current page; drop the previous picture when the page or file changes.
   $effect(() => {
     if (!source) return;
     let made = "";
     let gone = false;
-    (picture ? imageThumb(source.path, 1000) : renderThumb($state.snapshot(source), page, 1000)).then(
+    (picture ? imageThumb(source.path, sharp) : renderThumb($state.snapshot(source), page, sharp)).then(
       (blob) => {
         if (!gone) pageUrl = made = URL.createObjectURL(blob);
       },
@@ -187,12 +192,18 @@
               <span>{t("Page {done} of {total}", { done: page + 1, total: info.length })}</span>
               <button onclick={() => page++} disabled={page >= info.length - 1} aria-label={t("Next page")}>›</button>
             {/if}
+            <button onclick={() => (zoom = clampZoom(zoom / 1.25))} disabled={zoom <= MIN_ZOOM} aria-label={t("Zoom out")}>−</button>
+            <button class="quiet" onclick={() => (zoom = 1)} title={t("Back to full page width")}>{Math.round(zoom * 100)}%</button>
+            <button onclick={() => (zoom = clampZoom(zoom * 1.25))} disabled={zoom >= MAX_ZOOM} aria-label={t("Zoom in")}>+</button>
             <span class="grow"></span>
             <strong class="name">{fileName(source.path)}</strong>
             <button class="quiet" onclick={() => (source = null)} disabled={busy}>{t("Choose another")}</button>
           </div>
+          <div class="zoomed">
           <div
             class="sheet"
+            use:pinch={(factor) => (zoom = clampZoom(zoom * factor))}
+            style:width="{zoom * 100}%"
             role="application"
             aria-label={t("Page, drag to hide an area")}
             bind:this={sheet}
@@ -218,6 +229,7 @@
                 <span class="corner" role="slider" tabindex="-1" aria-label={t("Resize")} aria-valuenow={Math.round(area.w * 100)} onpointerdown={(e) => hold(area, "resize", e)}></span>
               </div>
             {/each}
+          </div>
           </div>
         </div>
 
@@ -284,10 +296,9 @@
   .nav { margin-bottom: 10px; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30ch; }
   /* The page at the full width of its column, keeping its shape; the work area scrolls. */
+  .zoomed { overflow-x: auto; padding: 4px; }
   .sheet {
     position: relative;
-    width: 100%;
-    margin: 0 auto;
     background: #fff;
     box-shadow: var(--lift);
     cursor: crosshair;

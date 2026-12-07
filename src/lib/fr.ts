@@ -155,6 +155,34 @@ export const fr: Record<string, string> = {
   "Originals are kept; stamped copies are saved next to them.":
     "Les originaux sont conservés ; les copies sont enregistrées à côté.",
 
+  // Sign
+  "Sign": "Signer",
+  "Draw or import your signature and place it on a PDF.": "Dessinez ou importez votre signature et placez-la sur un PDF.",
+  "Your signature": "Votre signature",
+  "Draw your signature here": "Dessinez votre signature ici",
+  "Use this signature": "Utiliser cette signature",
+  "Erase": "Effacer",
+  "Import a picture…": "Importer une image…",
+  "A photo of your signature on white paper works: the paper is removed.":
+    "Une photo de votre signature sur papier blanc convient : le papier est retiré.",
+  "Change signature": "Changer de signature",
+  "Add to this page": "Ajouter sur cette page",
+  "Previous page": "Page précédente",
+  "Next page": "Page suivante",
+  "Signature, drag to move": "Signature, glissez pour déplacer",
+  "Resize": "Redimensionner",
+  "Remove this signature": "Retirer cette signature",
+  "Drag the signature where it belongs. Pull its corner to resize.":
+    "Glissez la signature à sa place. Tirez son coin pour la redimensionner.",
+  "{n} signature placed": "{n} signature placée",
+  "{n} signatures placed": "{n} signatures placées",
+  "Save signed PDF": "Enregistrer le PDF signé",
+  "This adds a picture of your signature. It is not a certified digital signature.":
+    "Ceci ajoute une image de votre signature. Ce n'est pas une signature numérique certifiée.",
+  "Your signature is kept on this computer for next time.": "Votre signature est conservée sur cet ordinateur pour la prochaine fois.",
+  "Forget it": "L'oublier",
+  "Page": "Page",
+
   // Protect
   "Add password": "Ajouter le mot de passe",
   "Remove password": "Retirer le mot de passe",

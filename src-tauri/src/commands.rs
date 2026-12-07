@@ -10,6 +10,7 @@ use crate::engine::ocr::{self, Engines, Line, NativeEngine};
 use crate::engine::output::{free_stem, numbered, unique_path};
 use crate::engine::protect::{protect, unlock};
 use crate::engine::render::{to_jpeg, PageFormat, PdfInfo, Renderer};
+use crate::engine::sign::{ink_from_photo, place_image, Placement};
 use crate::engine::source::Source;
 use crate::engine::stamp::{stamp, Stamp};
 use std::path::{Path, PathBuf};
@@ -98,6 +99,41 @@ pub async fn pdf_to_images(
         renderer.pages_to_images(&source, &pages, dpi, format, &out_dir, &stem, |done, total| {
             drop(on_progress.send(PageProgress { done, total }))
         })
+    })
+    .await
+}
+
+// ---- Signing ------------------------------------------------------------------------
+
+/// Largest signature picture we accept, per side, in pixels.
+const MAX_SIGNATURE_SIDE: u32 = 4000;
+
+/// Saves a copy of the PDF with the signature picture (PNG bytes) drawn at each placement.
+#[tauri::command]
+pub async fn sign_pdf(source: Source, image: Vec<u8>, placements: Vec<Placement>, out: PathBuf) -> Result<()> {
+    blocking(move || {
+        let picture = image::load_from_memory_with_format(&image, image::ImageFormat::Png)
+            .map_err(|_| Error::Other("The signature could not be read".into()))?
+            .into_rgba8();
+        if picture.width() > MAX_SIGNATURE_SIDE || picture.height() > MAX_SIGNATURE_SIDE {
+            return Err(Error::Other("The signature picture is too large".into()));
+        }
+        place_image(&source, &picture, &placements, &out)
+    })
+    .await
+}
+
+/// A photo or scan of a signature, with the paper removed, as PNG bytes.
+#[tauri::command]
+pub async fn signature_from_image(path: PathBuf) -> Result<Response> {
+    blocking(move || {
+        // Phone photos are far larger than a signature needs to be.
+        let photo = load_upright(&path)?.thumbnail(1600, 1600);
+        let mut png = std::io::Cursor::new(Vec::new());
+        ink_from_photo(&photo)?
+            .write_to(&mut png, image::ImageFormat::Png)
+            .map_err(|e| Error::Other(format!("Could not prepare the signature: {e}")))?;
+        Ok(Response::new(png.into_inner()))
     })
     .await
 }

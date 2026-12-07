@@ -8,6 +8,7 @@ pub mod protect;
 pub mod batch;
 pub mod compress;
 pub mod render;
+pub mod sign;
 pub mod source;
 pub mod stamp;
 #[cfg(test)]

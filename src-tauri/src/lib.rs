@@ -40,6 +40,8 @@ pub fn run() {
             commands::unlock_batch,
             commands::compress_batch,
             commands::stamp_batch,
+            commands::sign_pdf,
+            commands::signature_from_image,
             commands::ocr_engines,
             commands::ocr_page,
             commands::ocr_page_image,

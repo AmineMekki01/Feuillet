@@ -11,7 +11,7 @@ use crate::engine::output::{free_stem, numbered, unique_path};
 use crate::engine::protect::{protect, unlock};
 use crate::engine::redact::{chars_of_lines, find, redact, Kind};
 use crate::engine::render::{to_jpeg, PageFormat, PdfInfo, Renderer};
-use crate::engine::sign::{ink_from_photo, place_image, Placement};
+use crate::engine::sign::{fill, ink_from_photo, signature_spots, Mark, Placement};
 use crate::engine::source::Source;
 use crate::engine::stamp::{stamp, Stamp};
 use std::path::{Path, PathBuf};
@@ -109,17 +109,24 @@ pub async fn pdf_to_images(
 /// Largest signature picture we accept, per side, in pixels.
 const MAX_SIGNATURE_SIDE: u32 = 4000;
 
-/// Saves a copy of the PDF with the signature picture (PNG bytes) drawn at each placement.
+/// Saves a copy of the PDF with the marks written on it and, if there is one, the
+/// signature picture (PNG bytes) drawn at each placement.
 #[tauri::command]
-pub async fn sign_pdf(source: Source, image: Vec<u8>, placements: Vec<Placement>, out: PathBuf) -> Result<()> {
+pub async fn sign_pdf(source: Source, image: Option<Vec<u8>>, placements: Vec<Placement>, marks: Vec<Mark>, out: PathBuf) -> Result<()> {
     blocking(move || {
-        let picture = image::load_from_memory_with_format(&image, image::ImageFormat::Png)
-            .map_err(|_| Error::Other("The signature could not be read".into()))?
-            .into_rgba8();
-        if picture.width() > MAX_SIGNATURE_SIDE || picture.height() > MAX_SIGNATURE_SIDE {
-            return Err(Error::Other("The signature picture is too large".into()));
-        }
-        place_image(&source, &picture, &placements, &out)
+        let picture = match image {
+            Some(png) if !placements.is_empty() => {
+                let picture = image::load_from_memory_with_format(&png, image::ImageFormat::Png)
+                    .map_err(|_| Error::Other("The signature could not be read".into()))?
+                    .into_rgba8();
+                if picture.width() > MAX_SIGNATURE_SIDE || picture.height() > MAX_SIGNATURE_SIDE {
+                    return Err(Error::Other("The signature picture is too large".into()));
+                }
+                Some(picture)
+            }
+            _ => None,
+        };
+        fill(&source, picture.as_ref().map(|p| (p, placements.as_slice())), &marks, &out)
     })
     .await
 }
@@ -187,17 +194,36 @@ pub async fn redact_find(
     words: Vec<String>,
 ) -> Result<Vec<Placement>> {
     let (renderer, engines, text) = (renderer.inner().clone(), engines.inner().clone(), text.inner().clone());
-    blocking(move || {
-        let pages = text.of(&source.path, source.password.as_deref(), || {
-            let mut pages = renderer.page_chars(&source)?;
-            for (index, page) in pages.iter_mut().enumerate() {
-                if page.iter().all(|(c, _)| c.is_whitespace()) {
-                    *page = chars_of_lines(&engines.read(reader(), page_for_reading(&renderer, &source, index as u32)?)?);
-                }
+    blocking(move || Ok(find(&pdf_text(&renderer, &engines, &text, &source)?, &kinds, &words))).await
+}
+
+/// The text of a PDF with where each letter is. Pages with no text, such as scans, are read.
+fn pdf_text(renderer: &Renderer, engines: &Engines, text: &RedactText, source: &Source) -> Result<Arc<PageText>> {
+    text.of(&source.path, source.password.as_deref(), || {
+        let mut pages = renderer.page_chars(source)?;
+        for (index, page) in pages.iter_mut().enumerate() {
+            if page.iter().all(|(c, _)| c.is_whitespace()) {
+                *page = chars_of_lines(&engines.read(reader(), page_for_reading(renderer, source, index as u32)?)?);
             }
-            Ok(pages)
-        })?;
-        Ok(find(&pages, &kinds, &words))
+        }
+        Ok(pages)
+    })
+}
+
+/// Where the PDF asks for a signature: a box for a picture `ratio` times as wide as tall
+/// next to each such label.
+#[tauri::command]
+pub async fn find_signature_spots(
+    renderer: State<'_, SharedRenderer>,
+    engines: State<'_, SharedEngines>,
+    text: State<'_, SharedRedactText>,
+    source: Source,
+    ratio: f64,
+) -> Result<Vec<Placement>> {
+    let (renderer, engines, text) = (renderer.inner().clone(), engines.inner().clone(), text.inner().clone());
+    blocking(move || {
+        let sizes: Vec<(f64, f64)> = renderer.info(&source)?.pages.iter().map(|p| (f64::from(p.width), f64::from(p.height))).collect();
+        Ok(signature_spots(&pdf_text(&renderer, &engines, &text, &source)?, &sizes, ratio))
     })
     .await
 }

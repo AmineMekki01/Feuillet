@@ -41,7 +41,7 @@ const REFUSED: &str = "Only Latin letters, digits and common punctuation can be 
 /// typographic characters).
 // ponytail: built-in Helvetica only, so no Arabic, CJK, Cyrillic or emoji. Embed a
 // Unicode font when stamping in those scripts is asked for.
-fn win_ansi(text: &str) -> Result<Vec<u8>> {
+pub(super) fn win_ansi(text: &str) -> Result<Vec<u8>> {
     text.chars().map(win_ansi_char).collect::<Option<Vec<u8>>>().ok_or_else(|| Error::Other(REFUSED.into()))
 }
 

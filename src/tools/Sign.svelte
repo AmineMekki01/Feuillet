@@ -366,11 +366,10 @@
   .columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
   .nav { margin-bottom: 10px; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30ch; }
-  /* The page, as tall as the window allows, keeping its shape. */
+  /* The page at the full width of its column, keeping its shape; the work area scrolls. */
   .sheet {
     position: relative;
-    max-height: calc(100vh - 210px);
-    max-width: 100%;
+    width: 100%;
     margin: 0 auto;
     background: #fff;
     box-shadow: var(--lift);
@@ -438,7 +437,8 @@
     cursor: nwse-resize;
     touch-action: none;
   }
-  aside { display: grid; gap: 12px; align-content: start; background: var(--sheet); padding: 16px; border-radius: 2px; box-shadow: var(--lift); }
+  /* Stays in view while the page scrolls, and scrolls by itself in a short window. */
+  aside { position: sticky; top: 0; max-height: calc(100vh - 170px); overflow-y: auto; display: grid; gap: 12px; align-content: start; background: var(--sheet); padding: 16px; border-radius: 2px; box-shadow: var(--lift); }
   aside h2 { font-size: 15px; }
   aside p { font-size: 13px; }
   .preview { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 10px; display: grid; place-items: center; min-height: 80px; }

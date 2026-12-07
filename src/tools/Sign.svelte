@@ -190,11 +190,12 @@
     }
   }
 
-  /** A new copy of the signature, a third of the page wide, in the lower right. */
+  /** A new copy of the signature, at most a third of the page wide, in the lower right. */
   function add() {
     const { width, height } = info[page];
-    const w = 0.32;
-    const h = Math.min(0.4, (w * width) / (ratio * height));
+    // Never taller than a signature line or two, whatever the shape of the drawing.
+    const h = Math.min(0.08, (0.32 * width) / (ratio * height));
+    const w = (h * ratio * height) / width;
     placed.push({ id: nextId++, page, x: 0.6, y: 0.78, w, h });
   }
 

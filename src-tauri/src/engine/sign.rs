@@ -228,14 +228,18 @@ pub fn signature_spots(pages: &[Vec<(char, [f64; 4])>], sizes: &[(f64, f64)], ra
             // Under the label, or a little lower when small print sits under it. Failing
             // that, beside the label and across its line, made smaller to fit if need be.
             // Failing that too, under the label all the same.
-            let w = 0.25_f64.min(0.97 - left).max(0.1);
+            // A quarter of the page wide at most, and no taller than a signature line: a
+            // signature that is nearly as tall as it is wide would otherwise cover the page.
+            let w = 0.25_f64.min(ratio.max(0.1) * 0.06 * page_h / page_w).min(0.97 - left).max(0.04);
             let under = |lower: f64| (left, bottom + 0.006 + lower, w, height(w));
-            let beside = |w: f64| (right + 0.012, bottom - 0.75 * height(w), w, height(w));
+            let beside = |scale: f64| (right + 0.012, bottom - 0.75 * height(w * scale), w * scale, height(w * scale));
+            let fits = |&(x, _, w, _): &(f64, f64, f64, f64)| x + w <= 0.97;
+            // With no free room anywhere, small and on the line covers the least.
             let (x, y, w, h) = (0..7)
                 .map(|step| under(f64::from(step) * 0.01))
-                .chain([0.25, 0.18, 0.12, 0.09].into_iter().filter(|w| right + 0.012 + w <= 0.97).map(beside))
+                .chain([1.0, 0.75, 0.55, 0.4].map(beside).into_iter().filter(fits))
                 .find(|&spot| free(spot))
-                .unwrap_or(under(0.0));
+                .unwrap_or_else(|| Some(beside(0.4)).filter(fits).unwrap_or(under(0.0)));
             spots.push(Placement { page: page as u32, x, y: y.min(1.0 - h).max(0.0), w, h });
         }
     }
@@ -411,6 +415,18 @@ mod tests {
         let page = [typed("Signature", 0.6, 0.5), typed("name and stamp", 0.6, 0.522)].concat();
         let s = &signature_spots(&[page], &[A4], 3.0)[0];
         assert!((s.x - 0.6).abs() < 1e-9 && s.y > 0.54 && s.y < 0.57, "{s:?}");
+    }
+
+    #[test]
+    fn a_tall_signature_is_kept_small() {
+        const A4: (f64, f64) = (595.0, 842.0);
+        // Nearly square, where a wide one would get a quarter of the page.
+        let s = &signature_spots(&[typed("Signature", 0.6, 0.5)], &[A4], 1.3)[0];
+        assert!(s.h <= 0.0601 && s.w < 0.12, "{s:?}");
+        // Text all around: small and on the line, not across the paragraphs below.
+        let page = [typed("Signature of holder:", 0.1, 0.5), typed("x", 0.5, 0.5)].into_iter().chain((1..12).map(|i| typed("Instructions that fill the whole width of the page here", 0.1, 0.5 + 0.02 * f64::from(i)))).chain((1..6).map(|i| typed("Instructions that fill the whole width of the page here", 0.1, 0.5 - 0.02 * f64::from(i)))).collect::<Vec<_>>().concat();
+        let s = &signature_spots(&[page], &[A4], 1.3)[0];
+        assert!(s.x > 0.3 && s.h < 0.03 && s.y < 0.52 && s.y + s.h > 0.5, "{s:?}");
     }
 
     #[test]

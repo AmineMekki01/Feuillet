@@ -2,12 +2,12 @@
   import { open, save } from "@tauri-apps/plugin-dialog";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import {
-    errorText, fileName, folderOf, IMAGE_EXTENSIONS, isAppError, joinPath, pdfInfo, renderThumb, signatureFromImage, signPdf,
+    errorText, fileName, findSignatureSpots, folderOf, IMAGE_EXTENSIONS, isAppError, joinPath, pdfInfo, renderThumb, signatureFromImage, signPdf,
     stem, withPassword,
     type Mark, type PageInfo, type Placement, type Source,
   } from "../lib/api";
   import DropZone from "../lib/DropZone.svelte";
-  import { count, language, t } from "../lib/i18n.svelte";
+  import { count, language, m, t } from "../lib/i18n.svelte";
   import SignaturePad from "../lib/SignaturePad.svelte";
 
   const STORED = "feuillet.signature";
@@ -28,8 +28,20 @@
   // What is typed on the pages. Here `x`, `y` are the top-left corner of each item.
   type Written = Mark & { id: number };
   let written = $state<Written[]>([]);
-  /** What a click on the page adds. */
-  let adding = $state<"text" | "date" | "check" | "cross">("text");
+  /** What a click on the page adds: a kind of mark, or one of the user's details by its id. */
+  let adding = $state("text");
+
+  // The user's own details, typed once and kept on this computer, to place with a click.
+  const DETAILS = "feuillet.details";
+  const fields = [
+    { id: "name", label: m("Name") },
+    { id: "address", label: m("Address") },
+    { id: "email", label: m("Email") },
+    { id: "phone", label: m("Phone") },
+  ];
+  let details = $state<Record<string, string>>(JSON.parse(localStorage.getItem(DETAILS) ?? "{}"));
+  $effect(() => localStorage.setItem(DETAILS, JSON.stringify(details)));
+  const known = $derived(fields.filter((f) => details[f.id]?.trim()));
   let size = $state(12);
   let active = $state(-1);
   let sheetWidth = $state(0);
@@ -54,10 +66,12 @@
     const kind = adding === "check" ? "Check" : adding === "cross" ? "Cross" : "Text";
     // Text starts at the click and sits on it; a tick or cross is centred on it.
     const [left, up] = kind === "Text" ? [0, baseline() * size] : [size / 2, size / 2];
-    const text = adding === "date" ? new Date().toLocaleDateString(language.current === "fr" ? "fr-FR" : "en-GB") : "";
+    const text =
+      adding === "date" ? new Date().toLocaleDateString(language.current === "fr" ? "fr-FR" : "en-GB") : (details[adding]?.trim() ?? "");
     written.push({ id: nextId++, page, kind, x: x - (left * scale) / box.width, y: y - (up * scale) / box.height, size, text });
     active = written[written.length - 1].id;
-    if (adding === "date") adding = "text";
+    // Ticks are often put in several boxes in a row; anything else is placed once.
+    if (kind === "Text") adding = "text";
     // The press would otherwise take the focus away from the text just made.
     e.preventDefault();
   }
@@ -122,6 +136,7 @@
       page = 0;
       placed = [];
       written = [];
+      spotted = null;
     } catch (e) {
       if (!(isAppError(e) && e.kind === "Cancelled")) problem = errorText(e);
     }
@@ -153,6 +168,25 @@
       );
     } catch (e) {
       problem = errorText(e);
+    }
+  }
+
+  /** Puts the signature wherever the document asks for one, on every page. */
+  let looking = $state(false);
+  let spotted = $state<number | null>(null);
+  async function addWhereAsked() {
+    if (!source) return;
+    looking = true;
+    problem = "";
+    try {
+      const spots = await findSignatureSpots($state.snapshot(source), ratio);
+      placed.push(...spots.map((spot) => ({ ...spot, id: nextId++ })));
+      spotted = spots.length;
+      if (spots.length) page = spots[0].page;
+    } catch (e) {
+      problem = errorText(e);
+    } finally {
+      looking = false;
     }
   }
 
@@ -315,6 +349,9 @@
             <button class:on={adding === "date"} onclick={() => (adding = "date")}>{t("Today's date")}</button>
             <button class:on={adding === "check"} onclick={() => (adding = "check")} aria-label={t("Tick")}>✓</button>
             <button class:on={adding === "cross"} onclick={() => (adding = "cross")} aria-label={t("Cross")}>✕</button>
+            {#each known as field (field.id)}
+              <button class:on={adding === field.id} onclick={() => (adding = field.id)} title={details[field.id]}>{t(field.label)}</button>
+            {/each}
           </div>
           <p class="soft">{t("Click on the page where it should go, then type. Drag the dots to move it.")}</p>
           <div class="row">
@@ -324,11 +361,33 @@
             <button onclick={() => resize(1)} aria-label={t("Larger")}>+</button>
           </div>
           <span class="probe words" bind:this={probe} aria-hidden="true"><i></i>x</span>
+          <details class="mine">
+            <summary>{t("My details")}</summary>
+            {#each fields as field (field.id)}
+              <label>
+                {t(field.label)}
+                {#if field.id === "address"}
+                  <textarea rows="2" bind:value={details[field.id]} autocomplete="off" spellcheck="false"></textarea>
+                {:else}
+                  <input type="text" bind:value={details[field.id]} autocomplete="off" spellcheck="false" />
+                {/if}
+              </label>
+            {/each}
+            <p class="soft">{t("Kept on this computer only. Each one you fill in becomes a button above.")}</p>
+          </details>
 
           <h2>{t("Your signature")}</h2>
           {#if signature}
             <div class="preview"><img src={signature} alt={t("Your signature")} /></div>
             <button class="primary" onclick={add}>{t("Add to this page")}</button>
+            <button onclick={addWhereAsked} disabled={looking}>{looking ? t("Searching…") : t("Add wherever a signature is asked for")}</button>
+            {#if spotted !== null}
+              <p class="soft" role="status">
+                {spotted
+                  ? count(spotted, "Added in {n} place. Check it and move it if needed.", "Added in {n} places. Check each one and move it if needed.")
+                  : t("Found no place asking for a signature. Add it by hand.")}
+              </p>
+            {/if}
             <p class="soft">{t("Drag the signature where it belongs. Pull its corner to resize.")}</p>
             <p class="soft">
               {t("Your signature is kept on this computer for next time.")}
@@ -406,6 +465,19 @@
   .kinds button { padding: 5px 10px; }
   .kinds .on { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
   .size { min-width: 2ch; text-align: center; }
+  .kinds { flex-wrap: wrap; }
+  .mine summary { cursor: pointer; font-size: 13px; }
+  .mine label { display: grid; gap: 3px; margin-top: 8px; font-size: 13px; }
+  .mine textarea {
+    border: 1px solid var(--line);
+    background: var(--sheet);
+    color: inherit;
+    font: inherit;
+    border-radius: 6px;
+    padding: 6px 10px;
+    resize: vertical;
+  }
+  .mine p { margin-top: 8px; }
   aside h2:not(:first-child) { margin-top: 8px; }
   .placed {
     position: absolute;

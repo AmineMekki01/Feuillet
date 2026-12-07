@@ -43,6 +43,7 @@ pub fn run() {
             commands::stamp_batch,
             commands::sign_pdf,
             commands::signature_from_image,
+            commands::find_signature_spots,
             commands::redact_find,
             commands::redact_find_image,
             commands::redact_pdf,

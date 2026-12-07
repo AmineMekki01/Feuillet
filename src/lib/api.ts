@@ -141,6 +141,11 @@ export function signPdf(source: Source, image: Uint8Array | null, placements: Pl
   return invoke("sign_pdf", { source, image: image && Array.from(image), placements, marks, out });
 }
 
+/** Where the PDF asks for a signature: a box for a picture `ratio` times as wide as tall next to each such label. */
+export function findSignatureSpots(source: Source, ratio: number): Promise<Placement[]> {
+  return invoke("find_signature_spots", { source, ratio });
+}
+
 /** A photo or scan of a signature with the paper removed, as a PNG. */
 export async function signatureFromImage(path: string): Promise<Blob> {
   const bytes = await invoke<ArrayBuffer>("signature_from_image", { path });

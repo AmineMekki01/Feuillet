@@ -11,7 +11,7 @@ use crate::engine::output::{free_stem, numbered, unique_path};
 use crate::engine::protect::{protect, unlock};
 use crate::engine::redact::{chars_of_lines, find, redact, Kind};
 use crate::engine::render::{to_jpeg, PageFormat, PdfInfo, Renderer};
-use crate::engine::sign::{fill, ink_from_photo, Mark, Placement};
+use crate::engine::sign::{fill, ink_from_photo, signature_spots, Mark, Placement};
 use crate::engine::source::Source;
 use crate::engine::stamp::{stamp, Stamp};
 use std::path::{Path, PathBuf};
@@ -194,17 +194,36 @@ pub async fn redact_find(
     words: Vec<String>,
 ) -> Result<Vec<Placement>> {
     let (renderer, engines, text) = (renderer.inner().clone(), engines.inner().clone(), text.inner().clone());
-    blocking(move || {
-        let pages = text.of(&source.path, source.password.as_deref(), || {
-            let mut pages = renderer.page_chars(&source)?;
-            for (index, page) in pages.iter_mut().enumerate() {
-                if page.iter().all(|(c, _)| c.is_whitespace()) {
-                    *page = chars_of_lines(&engines.read(reader(), page_for_reading(&renderer, &source, index as u32)?)?);
-                }
+    blocking(move || Ok(find(&pdf_text(&renderer, &engines, &text, &source)?, &kinds, &words))).await
+}
+
+/// The text of a PDF with where each letter is. Pages with no text, such as scans, are read.
+fn pdf_text(renderer: &Renderer, engines: &Engines, text: &RedactText, source: &Source) -> Result<Arc<PageText>> {
+    text.of(&source.path, source.password.as_deref(), || {
+        let mut pages = renderer.page_chars(source)?;
+        for (index, page) in pages.iter_mut().enumerate() {
+            if page.iter().all(|(c, _)| c.is_whitespace()) {
+                *page = chars_of_lines(&engines.read(reader(), page_for_reading(renderer, source, index as u32)?)?);
             }
-            Ok(pages)
-        })?;
-        Ok(find(&pages, &kinds, &words))
+        }
+        Ok(pages)
+    })
+}
+
+/// Where the PDF asks for a signature: a box for a picture `ratio` times as wide as tall
+/// next to each such label.
+#[tauri::command]
+pub async fn find_signature_spots(
+    renderer: State<'_, SharedRenderer>,
+    engines: State<'_, SharedEngines>,
+    text: State<'_, SharedRedactText>,
+    source: Source,
+    ratio: f64,
+) -> Result<Vec<Placement>> {
+    let (renderer, engines, text) = (renderer.inner().clone(), engines.inner().clone(), text.inner().clone());
+    blocking(move || {
+        let sizes: Vec<(f64, f64)> = renderer.info(&source)?.pages.iter().map(|p| (f64::from(p.width), f64::from(p.height))).collect();
+        Ok(signature_spots(&pdf_text(&renderer, &engines, &text, &source)?, &sizes, ratio))
     })
     .await
 }

@@ -177,6 +177,71 @@ pub fn fill(src: &Source, signature: Option<(&RgbaImage, &[Placement])>, marks: 
     write_atomic(out, &[&src.path], |tmp| Ok(pdf.writer().write(tmp)?))
 }
 
+/// Where a signature is asked for: a box next to every short label that says so
+/// ("Signature", "Sign here"), sized for a picture `ratio` times as wide as it is tall.
+/// `pages` is the document's text (see `Renderer::page_chars`) and `sizes` each page's
+/// width and height as seen.
+// ponytail: goes by the label's words and the empty space around it. It cannot see drawn
+// lines or boxes, and knows these words in English and French only, so the result is a
+// starting point the user moves or removes.
+pub fn signature_spots(pages: &[Vec<(char, [f64; 4])>], sizes: &[(f64, f64)], ratio: f64) -> Vec<Placement> {
+    let label = regex::Regex::new(r"(?i)\bsignatures?\b|\bsign here\b|\bsigner ici\b").expect("pattern");
+    let mut spots: Vec<Placement> = Vec::new();
+    for (page, (chars, &(page_w, page_h))) in pages.iter().zip(sizes).enumerate() {
+        let text: String = chars.iter().map(|(c, _)| c).collect();
+        let starts: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
+        let drawn = |b: &[f64; 4]| b[2] > b[0] || b[3] > b[1];
+        // Is there any writing in this area?
+        let busy = |x0: f64, y0: f64, x1: f64, y1: f64| {
+            chars.iter().any(|(c, b)| !c.is_whitespace() && drawn(b) && b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0)
+        };
+        for found in label.find_iter(&text) {
+            let (from, to) = (starts.partition_point(|&s| s < found.start()), starts.partition_point(|&s| s < found.end()));
+            let Some(first) = chars[from..to].iter().map(|(_, b)| b).find(|b| drawn(b)) else { continue };
+            let (left, top, bottom) = (first[0], first[1], first[3]);
+            let same_row = |b: &[f64; 4]| (b[1] + b[3]) / 2.0 > top && (b[1] + b[3]) / 2.0 < bottom;
+            // A label starts its own run of words. In a sentence that mentions a
+            // signature, or a heading like "3. Signature", something comes right before.
+            let before = chars[..from].iter().rev().take_while(|(c, _)| *c != '\n').find(|(c, b)| !c.is_whitespace() && drawn(b));
+            if before.is_some_and(|(_, b)| same_row(b) && left - b[2] < 0.03) {
+                continue;
+            }
+            // The label runs on to the right as long as the words stay close together
+            // ("Signature of the holder"). A long run is a sentence, not a label.
+            let (mut right, mut letters) = (first[2], 0);
+            for (_, b) in chars[from..].iter().take_while(|(c, _)| *c != '\n').filter(|(c, b)| !c.is_whitespace() && drawn(b)) {
+                if b[0] - right > 0.03 || !same_row(b) {
+                    break;
+                }
+                right = right.max(b[2]);
+                letters += 1;
+            }
+            if letters > 45 {
+                continue;
+            }
+            if spots.iter().any(|s| s.page == page as u32 && (s.y - top).abs() < 0.08 && (s.x - left).abs() < 0.5) {
+                continue; // "Sign here" and "Signature" on the same row ask for one signature.
+            }
+            let height = |w: f64| w * page_w / (ratio.max(0.1) * page_h);
+            // Letters' boxes are taller than the letters, so brushing one is fine.
+            let free = |(x, y, w, h): (f64, f64, f64, f64)| !busy(x, y + 0.004, x + w, y + h - 0.004);
+            // Under the label, or a little lower when small print sits under it. Failing
+            // that, beside the label and across its line, made smaller to fit if need be.
+            // Failing that too, under the label all the same.
+            let w = 0.25_f64.min(0.97 - left).max(0.1);
+            let under = |lower: f64| (left, bottom + 0.006 + lower, w, height(w));
+            let beside = |w: f64| (right + 0.012, bottom - 0.75 * height(w), w, height(w));
+            let (x, y, w, h) = (0..7)
+                .map(|step| under(f64::from(step) * 0.01))
+                .chain([0.25, 0.18, 0.12, 0.09].into_iter().filter(|w| right + 0.012 + w <= 0.97).map(beside))
+                .find(|&spot| free(spot))
+                .unwrap_or(under(0.0));
+            spots.push(Placement { page: page as u32, x, y: y.min(1.0 - h).max(0.0), w, h });
+        }
+    }
+    spots
+}
+
 /// Turns a photo or scan of a signature on paper into ink on a transparent background:
 /// the paper disappears, the pen strokes stay. An image that already has transparency is
 /// left as it is. The result is trimmed to the ink.
@@ -314,6 +379,51 @@ mod tests {
         let far = Mark { page: 3, ..mark(MarkKind::Text, 0.1, 0.1, 12.0, "a") };
         assert!(matches!(fill(&src, None, &[far], &out), Err(Error::NoSuchPage { page: 3, .. })));
         assert!(!out.exists());
+    }
+
+    /// Text set in a row of letters 0.01 wide and 0.02 tall, from (x, y).
+    fn typed(text: &str, x: f64, y: f64) -> Vec<(char, [f64; 4])> {
+        let mut row: Vec<_> = text.chars().enumerate().map(|(i, c)| (c, [x + i as f64 * 0.01, y, x + (i + 1) as f64 * 0.01, y + 0.02])).collect();
+        row.push(('\n', [0.0; 4]));
+        row
+    }
+
+    #[test]
+    fn finds_where_a_signature_is_asked_for() {
+        const A4: (f64, f64) = (595.0, 842.0);
+        // Alone with room under it: the signature goes under the label.
+        let page = [typed("Fait à Lyon", 0.1, 0.5), typed("Signature", 0.6, 0.5)].concat();
+        let spots = signature_spots(&[page], &[A4], 3.0);
+        assert_eq!(spots.len(), 1);
+        let s = &spots[0];
+        assert!((s.x - 0.6).abs() < 1e-9 && s.y > 0.52 && s.y < 0.54 && (s.w - 0.25).abs() < 1e-9, "{s:?}");
+        // Three times as wide as tall, on a page that is taller than wide.
+        assert!((s.w * A4.0 / (s.h * A4.1) - 3.0).abs() < 1e-6, "{s:?}");
+
+        // Writing under it and room beside it: the signature goes beside, on its line.
+        let page = [typed("Signature of holder:", 0.1, 0.5), typed("Date", 0.7, 0.5), typed("General instructions", 0.1, 0.53), typed("More of them", 0.1, 0.56), typed("And more", 0.1, 0.59)].concat();
+        let spots = signature_spots(&[page], &[A4], 3.0);
+        assert_eq!(spots.len(), 1);
+        let s = &spots[0];
+        assert!(s.x > 0.3 && s.x < 0.32 && s.y < 0.5 && s.y + s.h > 0.52 && s.y + s.h < 0.54 && s.x + s.w < 0.7, "{s:?}");
+
+        // Small print under the label, then room: the signature goes under the small print.
+        let page = [typed("Signature", 0.6, 0.5), typed("name and stamp", 0.6, 0.522)].concat();
+        let s = &signature_spots(&[page], &[A4], 3.0)[0];
+        assert!((s.x - 0.6).abs() < 1e-9 && s.y > 0.54 && s.y < 0.57, "{s:?}");
+    }
+
+    #[test]
+    fn a_sentence_about_signatures_is_not_a_place_to_sign() {
+        let prose = typed("The requester may rely on the signature of the person named above unless told otherwise", 0.05, 0.3);
+        let late = typed("Please add your name and a signature", 0.05, 0.4);
+        let starts = typed("Signature requirements are set out in the instructions on page three", 0.05, 0.45);
+        let heading = typed("3. Signature", 0.05, 0.5);
+        assert!(signature_spots(&[[prose, late, starts, heading].concat()], &[(612.0, 792.0)], 3.0).is_empty());
+        // Two labels on one row ask for one signature; another page gets its own.
+        let row = [typed("Sign here", 0.05, 0.6), typed("Signature of U.S. person", 0.2, 0.6)].concat();
+        let spots = signature_spots(&[row, typed("SIGNATURE", 0.1, 0.8)], &[(612.0, 792.0), (612.0, 792.0)], 3.0);
+        assert_eq!(spots.iter().map(|s| s.page).collect::<Vec<_>>(), [0, 1]);
     }
 
     #[test]

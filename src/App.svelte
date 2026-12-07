@@ -1,7 +1,10 @@
 <script lang="ts">
   import { getVersion } from "@tauri-apps/api/app";
   import type { Component } from "svelte";
-  import { language, m, setLanguage, t } from "./lib/i18n.svelte";
+  import { extension, fileName, IMAGE_EXTENSIONS } from "./lib/api";
+  import DropZone from "./lib/DropZone.svelte";
+  import { handoff } from "./lib/handoff";
+  import { count, language, m, setLanguage, t } from "./lib/i18n.svelte";
   import PasswordDialog from "./lib/PasswordDialog.svelte";
   import ToolIcon from "./lib/ToolIcon.svelte";
   import Compress from "./tools/Compress.svelte";
@@ -16,22 +19,59 @@
   import Split from "./tools/Split.svelte";
   import Stamp from "./tools/Stamp.svelte";
 
-  type Tool = { id: string; name: string; blurb: string; component: Component };
-  const tools: Tool[] = [
-    { id: "organize", name: m("Organize"), blurb: m("Merge files, reorder, rotate, delete or pull out pages."), component: Organize },
-    { id: "split", name: m("Split"), blurb: m("Cut one PDF into several files."), component: Split },
-    { id: "compress", name: m("Compress"), blurb: m("Make PDFs smaller by shrinking their photos and scans."), component: Compress },
-    { id: "ocr", name: m("Make searchable (OCR)"), blurb: m("Read the text in scanned PDFs so you can search and copy it."), component: Ocr },
-    { id: "sign", name: m("Fill and sign"), blurb: m("Type on a PDF, tick its boxes and add your signature."), component: Sign },
-    { id: "redact", name: m("Redact"), blurb: m("Black out names, bank details or any area of a PDF or image, for good."), component: Redact },
-    { id: "stamp", name: m("Watermark and numbers"), blurb: m("Stamp a watermark or page numbers on every page."), component: Stamp },
-    { id: "protect", name: m("Protect"), blurb: m("Add a password, or remove one you know."), component: Protect },
-    { id: "images-to-pdf", name: m("Images to PDF"), blurb: m("Put photos or scans into one PDF."), component: ImagesToPdf },
-    { id: "pdf-to-images", name: m("PDF to images"), blurb: m("Save pages as PNG or JPEG pictures."), component: PdfToImages },
-    { id: "convert-images", name: m("Convert images"), blurb: m("Change format or size of many images at once."), component: ConvertImages },
+  type Tool = { id: string; name: string; blurb: string; accept: string[]; component: Component };
+  const PDF = ["pdf"];
+  const groups: { name: string; tools: Tool[] }[] = [
+    {
+      name: m("Pages"),
+      tools: [
+        { id: "organize", name: m("Organize"), blurb: m("Merge files, reorder, rotate, delete or pull out pages."), accept: PDF, component: Organize },
+        { id: "split", name: m("Split"), blurb: m("Cut one PDF into several files."), accept: PDF, component: Split },
+      ],
+    },
+    {
+      name: m("Mark up"),
+      tools: [
+        { id: "sign", name: m("Fill and sign"), blurb: m("Type on a PDF, tick its boxes and add your signature."), accept: PDF, component: Sign },
+        { id: "redact", name: m("Redact"), blurb: m("Black out names, bank details or any area of a PDF or image, for good."), accept: [...PDF, ...IMAGE_EXTENSIONS], component: Redact },
+        { id: "stamp", name: m("Watermark and numbers"), blurb: m("Stamp a watermark or page numbers on every page."), accept: PDF, component: Stamp },
+      ],
+    },
+    {
+      name: m("Prepare"),
+      tools: [
+        { id: "compress", name: m("Compress"), blurb: m("Make PDFs smaller by shrinking their photos and scans."), accept: PDF, component: Compress },
+        { id: "ocr", name: m("Make searchable (OCR)"), blurb: m("Read the text in scanned PDFs so you can search and copy it."), accept: PDF, component: Ocr },
+        { id: "protect", name: m("Protect"), blurb: m("Add a password, or remove one you know."), accept: PDF, component: Protect },
+      ],
+    },
+    {
+      name: m("Images"),
+      tools: [
+        { id: "images-to-pdf", name: m("Images to PDF"), blurb: m("Put photos or scans into one PDF."), accept: IMAGE_EXTENSIONS, component: ImagesToPdf },
+        { id: "pdf-to-images", name: m("PDF to images"), blurb: m("Save pages as PNG or JPEG pictures."), accept: PDF, component: PdfToImages },
+        { id: "convert-images", name: m("Convert images"), blurb: m("Change format or size of many images at once."), accept: IMAGE_EXTENSIONS, component: ConvertImages },
+      ],
+    },
   ];
+  const tools = groups.flatMap((group) => group.tools);
 
   let current = $state<string | null>(null);
+  /** Files dropped on the home screen, until a tool is picked for them. */
+  let dropped = $state<string[]>([]);
+  const takes = (tool: Tool) => dropped.some((path) => tool.accept.includes(extension(path)));
+  const fitting = $derived(tools.filter(takes));
+
+  /** Opens a tool, handing it the dropped files it can use. */
+  function openTool(tool: Tool) {
+    handoff.paths = dropped.filter((path) => tool.accept.includes(extension(path)));
+    dropped = [];
+    current = tool.id;
+  }
+  function home() {
+    current = null;
+    dropped = [];
+  }
 
   let licenses: HTMLDialogElement;
   let notices = $state("");
@@ -43,38 +83,77 @@
   const tool = $derived(tools.find((candidate) => candidate.id === current));
 </script>
 
-{#if tool}
-  <header class="bar">
-    <button class="quiet" onclick={() => (current = null)}>{t("‹ All tools")}</button>
-    <h1>{t(tool.name)}</h1>
-  </header>
-  <tool.component />
-{:else}
-  <main class="home">
-    <h1>Feuillet</h1>
-    <p class="soft">{t("Work on PDFs and images. Nothing leaves this computer.")}</p>
-    <ul>
-      {#each tools as tool (tool.id)}
-        <li>
-          <button class="card" onclick={() => (current = tool.id)}>
-            <ToolIcon id={tool.id} />
-            <strong>{t(tool.name)}</strong>
-            <span class="soft">{t(tool.blurb)}</span>
+<div class="shell">
+  <nav aria-label={t("Tools")}>
+    <button class="quiet brand" onclick={home}>Feuillet</button>
+    {#each groups as group (group.name)}
+      <div class="group">
+        <span class="soft">{t(group.name)}</span>
+        {#each group.tools as item (item.id)}
+          <button class="quiet" class:on={item.id === current} aria-current={item.id === current ? "page" : undefined} aria-label={t(item.name)} title={t(item.name)} onclick={() => openTool(item)}>
+            <ToolIcon id={item.id} />
+            <span>{t(item.name)}</span>
           </button>
-        </li>
-      {/each}
-    </ul>
+        {/each}
+      </div>
+    {/each}
+    <span class="grow"></span>
     <footer class="soft">
-      {#await getVersion() then version}
-        {t("Feuillet {version}. It never connects to the internet: your files stay on this computer.", { version })}
-      {/await}
-      <button class="quiet" onclick={showLicenses}>{t("Open-source licenses")}</button>
-      <button class="quiet" onclick={() => setLanguage(language.current === "fr" ? "en" : "fr")}>
-        {language.current === "fr" ? "English" : "Français"}
-      </button>
+      <p>{t("Works offline. Your files stay on this computer.")}</p>
+      <div class="row">
+        <button class="quiet" onclick={() => setLanguage(language.current === "fr" ? "en" : "fr")}>
+          {language.current === "fr" ? "English" : "Français"}
+        </button>
+        <button class="quiet" onclick={showLicenses}>{t("Licenses")}</button>
+        <span class="grow"></span>
+        {#await getVersion() then version}<span>{version}</span>{/await}
+      </div>
     </footer>
-  </main>
-{/if}
+  </nav>
+
+  <div class="main">
+    {#if tool}
+      <header class="head">
+        <h1>{t(tool.name)}</h1>
+        <p class="soft">{t(tool.blurb)}</p>
+      </header>
+      {#key tool.id}<tool.component />{/key}
+    {:else if dropped.length}
+      <main class="picked">
+        <header class="row">
+          <span class="leaf" aria-hidden="true"></span>
+          <div class="grow">
+            <h1>{fileName(dropped[0])}</h1>
+            {#if dropped.length > 1}<p class="soft">{count(dropped.length - 1, "and {n} other file", "and {n} other files")}</p>{/if}
+          </div>
+          <button onclick={() => (dropped = [])}>{t("Choose another")}</button>
+        </header>
+        <h2>{dropped.length > 1 ? t("What do you want to do with them?") : t("What do you want to do with it?")}</h2>
+        <ul>
+          {#each fitting as item (item.id)}
+            <li>
+              <button class="choice" onclick={() => openTool(item)}>
+                <ToolIcon id={item.id} />
+                <span><strong>{t(item.name)}</strong><span class="soft">{t(item.blurb)}</span></span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+        <p class="soft">{t("The original is never changed. Each tool saves a new file.")}</p>
+      </main>
+    {:else}
+      <main class="home">
+        <DropZone
+          accept={["pdf", ...IMAGE_EXTENSIONS]}
+          label={t("a PDF or an image")}
+          hint={t("Then choose what to do with it. Several files at once work too.")}
+          onfiles={(paths) => (dropped = paths)}
+        />
+        <p class="soft">{t("Or pick a tool on the left and add files there.")}</p>
+      </main>
+    {/if}
+  </div>
+</div>
 
 <dialog class="licenses" bind:this={licenses}>
   <div class="row">
@@ -88,45 +167,65 @@
 <PasswordDialog />
 
 <style>
-  .bar {
+  .shell { flex: 1; min-height: 0; display: flex; }
+  nav {
+    flex: none;
+    width: 246px;
     display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--line);
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 12px 12px;
     background: var(--sheet);
+    border-right: 1px solid var(--line);
+    overflow-y: auto;
   }
-  .bar h1 { font-size: 17px; }
+  nav button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 0 10px; }
+  nav .brand { font: 30px/1.2 var(--serif); width: auto; align-self: start; }
+  .group { display: grid; gap: 1px; }
+  .group > span { font-size: 12px; padding: 0 10px 3px; }
+  nav footer { display: grid; gap: 6px; padding: 10px 10px 0; border-top: 1px solid var(--line); font-size: 12px; }
+  nav footer button { width: auto; min-height: 24px; padding: 0; font-size: inherit; text-decoration: underline; color: inherit; }
+  nav footer button:hover:not(:disabled) { background: none; color: var(--ink); }
 
-  .home { padding: 40px 48px; overflow: auto; flex: 1; }
-  .home h1 { font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; }
-  .home > p { margin-top: 6px; font-size: 17px; }
-  ul {
-    list-style: none;
-    padding: 0;
-    margin: 32px 0 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-    gap: 20px;
+  /* In a narrow window the sidebar keeps its pictures only. */
+  @media (max-width: 920px) {
+    nav { width: 68px; align-items: center; }
+    nav .brand { display: block; width: 20px; padding: 0; overflow: hidden; white-space: nowrap; }
+    .group > span, .group button span, nav footer { display: none; }
+    .group { padding-top: 8px; border-top: 1px solid var(--line); }
+    nav .group button { width: 44px; padding: 0; justify-content: center; }
   }
-  /* Each tool is a sheet lying on the desk. */
-  .card {
-    width: 100%;
-    height: 100%;
-    display: grid;
-    gap: 6px;
-    justify-items: start;
-    align-content: start;
-    text-align: left;
-    padding: 18px;
-    border: 0;
-    border-radius: 2px;
-    background: var(--sheet);
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  h1 { font: 32px/1.1 var(--serif); }
+  .head { padding: 20px 28px 0; }
+  .head p { margin-top: 4px; }
+
+  .home { flex: 1; overflow: auto; display: grid; align-content: center; justify-items: center; gap: 22px; padding: 28px; }
+  .home :global(.zone) { margin: 0; width: 100%; }
+  .home > p { font-size: 13px; }
+
+  .picked { flex: 1; overflow: auto; display: grid; align-content: start; gap: 14px; padding: 24px 28px; }
+  .picked header { flex-wrap: nowrap; gap: 16px; margin-bottom: 10px; }
+  .picked header div { min-width: 0; }
+  .picked h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A small sheet standing for the file. */
+  .leaf {
+    flex: none;
+    width: 40px;
+    height: 54px;
+    background:
+      linear-gradient(var(--marker), var(--marker)) 7px 30px / 22px 8px no-repeat,
+      repeating-linear-gradient(var(--line) 0 2px, transparent 2px 7px) 7px 9px / 26px 16px no-repeat,
+      var(--sheet);
     box-shadow: var(--lift);
-    transition: transform 0.12s ease;
   }
-  footer { margin-top: 40px; font-size: 13px; }
-  footer button { font-size: inherit; padding: 2px 6px; text-decoration: underline; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+  .choice { display: flex; align-items: center; gap: 14px; width: 100%; height: 100%; padding: 12px 14px; border-radius: 8px; text-align: left; }
+  .choice > span { display: grid; min-width: 0; }
+  .choice .soft { font-size: 13px; }
+  .picked > p { font-size: 13px; }
+
   .licenses {
     width: min(760px, 92vw);
     height: 84vh;
@@ -148,6 +247,4 @@
     -webkit-user-select: text;
     user-select: text;
   }
-  .card:hover { transform: translateY(-2px) rotate(-0.4deg); }
-  .card strong { font-size: 17px; margin-top: 6px; }
 </style>

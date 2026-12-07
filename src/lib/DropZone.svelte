@@ -1,7 +1,9 @@
 <script lang="ts">
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { open } from "@tauri-apps/plugin-dialog";
+  import { untrack } from "svelte";
   import { extension } from "./api";
+  import { handoff } from "./handoff";
   import { t } from "./i18n.svelte";
 
   let {
@@ -9,6 +11,7 @@
     multiple = true,
     label,
     compact = false,
+    hint = "",
     onfiles,
   }: {
     /** Lowercase extensions without the dot. */
@@ -18,6 +21,8 @@
     label: string;
     /** A slim strip instead of the big empty-state target. */
     compact?: boolean;
+    /** A line under the invitation, already translated. */
+    hint?: string;
     onfiles: (paths: string[]) => void;
   } = $props();
 
@@ -39,6 +44,14 @@
     return () => void unlisten.then((stop) => stop());
   });
 
+  // Files dropped on the home screen before this tool was opened.
+  $effect(() => {
+    if (compact || !handoff.paths.length) return;
+    const waiting = handoff.paths;
+    handoff.paths = [];
+    untrack(() => take(waiting));
+  });
+
   async function choose() {
     const picked = await open({ multiple, filters: [{ name: label, extensions: accept }] });
     if (picked) take(Array.isArray(picked) ? picked : [picked]);
@@ -46,30 +59,56 @@
 </script>
 
 <div class="zone" class:over class:compact>
-  <p>{compact ? t("Drop more files anywhere") : t("Drop {label} here", { label })}</p>
-  <button onclick={choose}>{multiple ? t("Choose files") : t("Choose a file")}</button>
-  {#if notice}<p class="error" role="status">{notice}</p>{/if}
+  <div class="paper">
+    <p class="invite">{compact ? t("Drop more files anywhere") : t("Drop {label} here", { label })}</p>
+    {#if hint && !compact}<p>{hint}</p>{/if}
+    <button class:primary={!compact} onclick={choose}>{multiple ? t("Choose files") : t("Choose a file")}</button>
+    {#if notice}<p class="error" role="status">{notice}</p>{/if}
+  </div>
 </div>
 
 <style>
-  .zone {
+  /* The empty state is a sheet of paper with a folded corner, waiting for a file. */
+  .zone { max-width: 460px; margin: 7vh auto 0; filter: drop-shadow(0 8px 14px rgb(20 28 36 / 0.16)); }
+  .paper {
+    position: relative;
     display: grid;
-    place-items: center;
-    align-content: center;
+    justify-items: center;
     gap: 12px;
-    min-height: 260px;
-    border: 2px dashed var(--line);
-    border-radius: 8px;
+    padding: 52px 40px 42px;
+    background: var(--sheet);
     color: var(--ink-soft);
     text-align: center;
+    clip-path: polygon(0 0, calc(100% - 40px) 0, 100% 40px, 100% 100%, 0 100%);
   }
-  .zone p:first-child { font-size: 17px; }
-  .zone.compact {
+  .paper::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 40px;
+    height: 40px;
+    background: color-mix(in srgb, var(--desk) 55%, var(--sheet));
+    border-left: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  .invite { font: 38px/1.08 var(--serif); color: var(--ink); }
+  .paper button { margin-top: 8px; }
+  .zone.over .paper { background: color-mix(in srgb, var(--blue) 8%, var(--sheet)); }
+
+  .zone.compact { max-width: none; margin: 0; filter: none; }
+  .zone.compact .paper {
     display: flex;
-    min-height: 0;
-    padding: 8px 12px;
-    border-width: 1px;
+    align-items: center;
+    padding: 8px 8px 8px 14px;
+    background: none;
+    border: 1px dashed color-mix(in srgb, var(--ink-soft) 55%, transparent);
+    border-radius: 8px;
+    clip-path: none;
+    text-align: left;
   }
-  .zone.compact p:first-child { font-size: inherit; flex: 1; text-align: left; }
-  .zone.over { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 10%, transparent); color: var(--ink); }
+  .zone.compact .paper::after { content: none; }
+  .zone.compact .invite { font: inherit; color: inherit; flex: 1; }
+  .zone.compact .paper button { margin: 0; }
+  .zone.compact.over .paper { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 10%, transparent); color: var(--ink); }
 </style>

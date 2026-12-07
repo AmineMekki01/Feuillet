@@ -25,6 +25,8 @@ const js = [
   "esm-env",
   "tesseract.js",
   "tesseract.js-core",
+  "@fontsource-variable/instrument-sans",
+  "@fontsource/instrument-serif",
 ].map((name) => {
   const besideTesseract = join(realpathSync(join(modules, "tesseract.js")), "..");
   const dir = [modules, besideSvelte, besideTesseract].map((base) => join(base, name)).find((d) => existsSync(d));

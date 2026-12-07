@@ -258,23 +258,29 @@
 </script>
 
 <section class="tool">
+  {#if source}
+    <div class="toolbar row">
+      <button class="quiet" class:on={adding === "text"} onclick={() => (adding = "text")}>{t("Text")}</button>
+      <button class="quiet" class:on={adding === "date"} onclick={() => (adding = "date")}>{t("Today's date")}</button>
+      <button class="quiet" class:on={adding === "check"} onclick={() => (adding = "check")} aria-label={t("Tick")}>✓</button>
+      <button class="quiet" class:on={adding === "cross"} onclick={() => (adding = "cross")} aria-label={t("Cross")}>✕</button>
+      <span class="rule" aria-hidden="true"></span>
+      <span class="soft">{t("Size")}</span>
+      <button class="square" onclick={() => resize(-1)} aria-label={t("Smaller")}>−</button>
+      <span class="size">{size}</span>
+      <button class="square" onclick={() => resize(1)} aria-label={t("Larger")}>+</button>
+      <span class="grow"></span>
+      <button class="square" onclick={() => (zoom = clampZoom(zoom / 1.25))} disabled={zoom <= MIN_ZOOM} aria-label={t("Zoom out")}>−</button>
+      <button class="quiet percent" onclick={() => (zoom = 1)} title={t("Back to full page width")}>{Math.round(zoom * 100)}%</button>
+      <button class="square" onclick={() => (zoom = clampZoom(zoom * 1.25))} disabled={zoom >= MAX_ZOOM} aria-label={t("Zoom in")}>+</button>
+    </div>
+  {/if}
   <div class="work">
     {#if !source}
       <DropZone accept={["pdf"]} multiple={false} label={t("a PDF file")} onfiles={load} />
     {:else}
       <div class="columns">
         <div class="pageside">
-          <div class="row nav">
-            <button onclick={() => page--} disabled={page === 0} aria-label={t("Previous page")}>‹</button>
-            <span>{t("Page {done} of {total}", { done: page + 1, total: info.length })}</span>
-            <button onclick={() => page++} disabled={page >= info.length - 1} aria-label={t("Next page")}>›</button>
-            <button onclick={() => (zoom = clampZoom(zoom / 1.25))} disabled={zoom <= MIN_ZOOM} aria-label={t("Zoom out")}>−</button>
-            <button class="quiet" onclick={() => (zoom = 1)} title={t("Back to full page width")}>{Math.round(zoom * 100)}%</button>
-            <button onclick={() => (zoom = clampZoom(zoom * 1.25))} disabled={zoom >= MAX_ZOOM} aria-label={t("Zoom in")}>+</button>
-            <span class="grow"></span>
-            <strong class="name">{fileName(source.path)}</strong>
-            <button class="quiet" onclick={() => (source = null)} disabled={busy}>{t("Choose another")}</button>
-          </div>
           <div class="zoomed">
           <div
             class="sheet"
@@ -356,44 +362,17 @@
         </div>
 
         <aside>
-          <h2>{t("Write on the page")}</h2>
-          <div class="row kinds">
-            <button class:on={adding === "text"} onclick={() => (adding = "text")}>{t("Text")}</button>
-            <button class:on={adding === "date"} onclick={() => (adding = "date")}>{t("Today's date")}</button>
-            <button class:on={adding === "check"} onclick={() => (adding = "check")} aria-label={t("Tick")}>✓</button>
-            <button class:on={adding === "cross"} onclick={() => (adding = "cross")} aria-label={t("Cross")}>✕</button>
-            {#each known as field (field.id)}
-              <button class:on={adding === field.id} onclick={() => (adding = field.id)} title={details[field.id]}>{t(field.label)}</button>
-            {/each}
-          </div>
           <p class="soft">{t("Click on the page where it should go, then type. Drag the dots to move it.")}</p>
-          <div class="row">
-            <span>{t("Size")}</span>
-            <button onclick={() => resize(-1)} aria-label={t("Smaller")}>−</button>
-            <span class="size">{size}</span>
-            <button onclick={() => resize(1)} aria-label={t("Larger")}>+</button>
-          </div>
           <span class="probe words" bind:this={probe} aria-hidden="true"><i></i>x</span>
-          <details class="mine">
-            <summary>{t("My details")}</summary>
-            {#each fields as field (field.id)}
-              <label>
-                {t(field.label)}
-                {#if field.id === "address"}
-                  <textarea rows="2" bind:value={details[field.id]} autocomplete="off" spellcheck="false"></textarea>
-                {:else}
-                  <input type="text" bind:value={details[field.id]} autocomplete="off" spellcheck="false" />
-                {/if}
-              </label>
-            {/each}
-            <p class="soft">{t("Kept on this computer only. Each one you fill in becomes a button above.")}</p>
-          </details>
 
           <h2>{t("Your signature")}</h2>
           {#if signature}
             <div class="preview"><img src={signature} alt={t("Your signature")} /></div>
-            <button class="primary" onclick={add}>{t("Add to this page")}</button>
-            <button onclick={addWhereAsked} disabled={looking}>{looking ? t("Searching…") : t("Add wherever a signature is asked for")}</button>
+            <button class="primary" onclick={addWhereAsked} disabled={looking}>{looking ? t("Searching…") : t("Add wherever a signature is asked for")}</button>
+            <div class="row pair">
+              <button class="grow" onclick={add}>{t("Add to this page")}</button>
+              <button onclick={() => (signature = "")}>{t("Change")}</button>
+            </div>
             {#if spotted !== null}
               <p class="soft" role="status">
                 {spotted
@@ -406,12 +385,32 @@
               {t("Your signature is kept on this computer for next time.")}
               <button class="quiet link" onclick={forget}>{t("Forget it")}</button>
             </p>
-            <button onclick={() => (signature = "")}>{t("Change signature")}</button>
           {:else}
             <SignaturePad onready={keep} />
             <button onclick={importPicture}>{t("Import a picture…")}</button>
             <p class="soft">{t("A photo of your signature on white paper works: the paper is removed.")}</p>
           {/if}
+
+          <h2>{t("My details")}</h2>
+          {#each known as field (field.id)}
+            <button class="detail" class:on={adding === field.id} onclick={() => (adding = field.id)}>
+              <span class="soft">{t(field.label)}</span><span>{details[field.id]}</span>
+            </button>
+          {/each}
+          <details class="mine" open={known.length === 0}>
+            <summary>{known.length ? t("Edit my details") : t("Add my details")}</summary>
+            {#each fields as field (field.id)}
+              <label>
+                {t(field.label)}
+                {#if field.id === "address"}
+                  <textarea rows="2" bind:value={details[field.id]} autocomplete="off" spellcheck="false"></textarea>
+                {:else}
+                  <input type="text" bind:value={details[field.id]} autocomplete="off" spellcheck="false" />
+                {/if}
+              </label>
+            {/each}
+            <p class="soft">{t("Kept on this computer only. Each one you fill in becomes a button here.")}</p>
+          </details>
         </aside>
       </div>
     {/if}
@@ -420,6 +419,11 @@
 
   {#if source}
     <div class="actions row">
+      <button class="square" onclick={() => page--} disabled={page === 0} aria-label={t("Previous page")}>‹</button>
+      <span>{t("Page {done} of {total}", { done: page + 1, total: info.length })}</span>
+      <button class="square" onclick={() => page++} disabled={page >= info.length - 1} aria-label={t("Next page")}>›</button>
+      <span class="soft name">{fileName(source.path)}</span>
+      <button class="quiet" onclick={() => (source = null)} disabled={busy}>{t("Choose another")}</button>
       {#if placed.length}<span class="soft">{t("This adds a picture of your signature. It is not a certified digital signature.")}</span>{/if}
       <span class="grow"></span>
       {#if saved}
@@ -435,8 +439,12 @@
 </section>
 
 <style>
-  .columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
-  .nav { margin-bottom: 10px; }
+  .toolbar { gap: 4px; padding: 8px 28px; margin-top: 14px; background: var(--sheet); border-block: 1px solid var(--line); }
+  .toolbar .soft { margin-left: 4px; font-size: 13px; }
+  .rule { width: 1px; height: 22px; margin: 0 6px; background: var(--line); }
+  .square { width: 34px; padding: 0; }
+  .percent { min-width: 56px; }
+  .columns { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px; align-items: start; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30ch; }
   /* The page at the full width of its column, keeping its shape; the work area scrolls. */
   .zoomed { overflow-x: auto; padding: 4px; }
@@ -473,11 +481,11 @@
   }
   .probe { position: absolute; visibility: hidden; font-size: 100px; pointer-events: none; }
   .probe i { display: inline-block; width: 0; height: 0; }
-  .kinds { gap: 6px; }
-  .kinds button { padding: 5px 10px; }
-  .kinds .on { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
   .size { min-width: 2ch; text-align: center; }
-  .kinds { flex-wrap: wrap; }
+  .detail { display: flex; justify-content: space-between; gap: 12px; text-align: left; }
+  .detail span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .detail.on .soft { color: inherit; }
+  .pair { gap: 8px; flex-wrap: nowrap; }
   .mine summary { cursor: pointer; font-size: 13px; }
   .mine label { display: grid; gap: 3px; margin-top: 8px; font-size: 13px; }
   .mine textarea {
@@ -522,8 +530,8 @@
     touch-action: none;
   }
   /* Stays in view while the page scrolls, and scrolls by itself in a short window. */
-  aside { position: sticky; top: 0; max-height: calc(100vh - 170px); overflow-y: auto; display: grid; gap: 12px; align-content: start; background: var(--sheet); padding: 16px; border-radius: 2px; box-shadow: var(--lift); }
-  aside h2 { font-size: 15px; }
+  aside { position: sticky; top: 0; max-height: calc(100vh - 250px); overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; background: var(--sheet); padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
+  aside h2:not(:first-of-type) { margin-top: 10px; }
   aside p { font-size: 13px; }
   .preview { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 10px; display: grid; place-items: center; min-height: 80px; }
   .preview img { max-width: 100%; max-height: 110px; }

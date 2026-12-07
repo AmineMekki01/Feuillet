@@ -2,7 +2,7 @@
 use super::error::{Error, Result};
 use super::output::write_atomic;
 use super::source::{inherited, open, Source};
-use super::stamp::{draw_over, view};
+use super::stamp::{draw_over, helvetica, hex, view, win_ansi, FONT};
 use image::RgbaImage;
 use qpdf::{QPdfDictionary, QPdfObject, QPdfObjectLike, QPdfObjectType, QPdfStream};
 use std::collections::HashSet;
@@ -20,44 +20,97 @@ pub struct Placement {
     pub h: f64,
 }
 
+/// What a mark is.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+pub enum MarkKind {
+    /// `text`, in black. Line breaks start new lines.
+    Text,
+    /// A tick, as put in a box on a form.
+    Check,
+    Cross,
+}
+
+/// Something written on a page, placed as the reader sees the page.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Mark {
+    pub page: u32,
+    pub kind: MarkKind,
+    /// In fractions of the page from its top-left corner. For text, where the first line
+    /// starts, on the line the letters sit on. For a tick or cross, the top-left corner
+    /// of its square.
+    pub x: f64,
+    pub y: f64,
+    /// Letter size, or the side of a tick or cross, in points.
+    pub size: f64,
+    #[serde(default)]
+    pub text: String,
+}
+
+/// Lines of text are this far apart, in letter sizes. The window shows them the same.
+const LINE_HEIGHT: f64 = 1.2;
+
 /// Writes a copy of `src` with `image` drawn at every placement. Transparent parts of
 /// the image let the page show through.
 pub fn place_image(src: &Source, image: &RgbaImage, placements: &[Placement], out: &Path) -> Result<()> {
     if placements.is_empty() {
         return Err(Error::Empty);
     }
-    if image.width() == 0 || image.height() == 0 {
+    fill(src, Some((image, placements)), &[], out)
+}
+
+/// Writes a copy of `src` with the marks written on it and, if given, the signature
+/// picture drawn at every placement.
+// ponytail: text is drawn on the page. A PDF's own fillable fields are left empty; if a
+// field paints its background it hides what is typed over it. Setting the fields' values
+// is the upgrade when such forms matter.
+pub fn fill(src: &Source, signature: Option<(&RgbaImage, &[Placement])>, marks: &[Mark], out: &Path) -> Result<()> {
+    let (image, placements) = match signature {
+        Some((image, placements)) if !placements.is_empty() => (Some(image), placements),
+        _ => (None, &[][..]),
+    };
+    if placements.is_empty() && marks.is_empty() {
+        return Err(Error::Empty);
+    }
+    if image.is_some_and(|i| i.width() == 0 || i.height() == 0) {
         return Err(Error::Other("The signature image is empty".into()));
     }
     if placements.iter().any(|p| ![p.x, p.y, p.w, p.h].iter().all(|v| v.is_finite()) || p.w <= 0.0 || p.h <= 0.0) {
         return Err(Error::Other("A signature has no size or position".into()));
     }
+    if marks.iter().any(|m| ![m.x, m.y, m.size].iter().all(|v| v.is_finite()) || !(1.0..=500.0).contains(&m.size)) {
+        return Err(Error::Other("A text has no size or position".into()));
+    }
     let pdf = open(src)?;
     let pages = pdf.get_pages()?;
-    if let Some(missing) = placements.iter().find(|p| p.page as usize >= pages.len()) {
-        return Err(Error::NoSuchPage { path: src.path.clone(), page: missing.page });
+    let mut touched: Vec<u32> = placements.iter().map(|p| p.page).chain(marks.iter().map(|m| m.page)).collect();
+    touched.sort_unstable();
+    touched.dedup();
+    if let Some(&page) = touched.iter().find(|&&p| p as usize >= pages.len()) {
+        return Err(Error::NoSuchPage { path: src.path.clone(), page });
     }
 
     // The picture is stored once and drawn wherever it is placed. Its colours and its
     // transparency are two separate images in a PDF.
-    let (width, height) = (image.width(), image.height());
-    let describe = |stream: &QPdfStream, space: &str| {
-        let dict = stream.get_dictionary();
-        dict.set("/Type", pdf.new_name("/XObject"));
-        dict.set("/Subtype", pdf.new_name("/Image"));
-        dict.set("/Width", pdf.new_integer(width.into()));
-        dict.set("/Height", pdf.new_integer(height.into()));
-        dict.set("/BitsPerComponent", pdf.new_integer(8));
-        dict.set("/ColorSpace", pdf.new_name(space));
-    };
-    let colours = pdf.new_stream(image.pixels().flat_map(|p| [p.0[0], p.0[1], p.0[2]]).collect::<Vec<u8>>());
-    describe(&colours, "/DeviceRGB");
-    if image.pixels().any(|p| p.0[3] < 255) {
-        let transparency = pdf.new_stream(image.pixels().map(|p| p.0[3]).collect::<Vec<u8>>());
-        describe(&transparency, "/DeviceGray");
-        colours.get_dictionary().set("/SMask", &transparency);
-    }
-    let picture = QPdfObject::from(colours);
+    let picture = image.map(|image| {
+        let (width, height) = (image.width(), image.height());
+        let describe = |stream: &QPdfStream, space: &str| {
+            let dict = stream.get_dictionary();
+            dict.set("/Type", pdf.new_name("/XObject"));
+            dict.set("/Subtype", pdf.new_name("/Image"));
+            dict.set("/Width", pdf.new_integer(width.into()));
+            dict.set("/Height", pdf.new_integer(height.into()));
+            dict.set("/BitsPerComponent", pdf.new_integer(8));
+            dict.set("/ColorSpace", pdf.new_name(space));
+        };
+        let colours = pdf.new_stream(image.pixels().flat_map(|p| [p.0[0], p.0[1], p.0[2]]).collect::<Vec<u8>>());
+        describe(&colours, "/DeviceRGB");
+        if image.pixels().any(|p| p.0[3] < 255) {
+            let transparency = pdf.new_stream(image.pixels().map(|p| p.0[3]).collect::<Vec<u8>>());
+            describe(&transparency, "/DeviceGray");
+            colours.get_dictionary().set("/SMask", &transparency);
+        }
+        QPdfObject::from(colours)
+    });
 
     // A name no target page already uses, so signing a file that was signed before
     // adds a second signature instead of replacing the first one's picture.
@@ -70,24 +123,56 @@ pub fn place_image(src: &Source, image: &RgbaImage, placements: &[Placement], ou
         .flat_map(|x| QPdfDictionary::from(x).keys())
         .collect();
     let name = (1u32..).map(|n| format!("FeuilletSign{n}")).find(|n| !taken.contains(&format!("/{n}"))).expect("ran out of names");
+    let font = helvetica(&pdf)?;
 
-    let mut signed_pages: Vec<u32> = placements.iter().map(|p| p.page).collect();
-    signed_pages.sort_unstable();
-    signed_pages.dedup();
-    for index in signed_pages {
+    for index in touched {
         let page = &pages[index as usize];
         let (matrix, vw, vh) = view(page)?;
-        let ops: String = placements
-            .iter()
-            .filter(|p| p.page == index)
-            .map(|p| {
-                // An image fills the unit square; this stretches it over its box.
-                let (box_w, box_h) = (p.w * vw, p.h * vh);
-                let (x, y) = (p.x * vw, vh - (p.y + p.h) * vh);
-                format!("q {box_w:.3} 0 0 {box_h:.3} {x:.3} {y:.3} cm /{name} Do Q\n")
-            })
-            .collect();
-        draw_over(&pdf, page, matrix, &ops, &[("/XObject", &name, &picture)]);
+        let mut ops = String::new();
+        for p in placements.iter().filter(|p| p.page == index) {
+            // An image fills the unit square; this stretches it over its box.
+            let (box_w, box_h) = (p.w * vw, p.h * vh);
+            let (x, y) = (p.x * vw, vh - (p.y + p.h) * vh);
+            ops += &format!("q {box_w:.3} 0 0 {box_h:.3} {x:.3} {y:.3} cm /{name} Do Q\n");
+        }
+        let mut writes = false;
+        for m in marks.iter().filter(|m| m.page == index) {
+            let (x, y, s) = (m.x * vw, vh - m.y * vh, m.size);
+            // A pen stroke through points given in tenths of the mark's square.
+            let stroke = |points: &[(f64, f64)]| {
+                let path: String = points
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (px, py))| format!("{:.2} {:.2} {} ", x + px * s / 10.0, y - s + py * s / 10.0, if i == 0 { 'm' } else { 'l' }))
+                    .collect();
+                format!("q 0 G {:.2} w 1 J 1 j {path}S Q\n", s * 0.11)
+            };
+            match m.kind {
+                MarkKind::Check => ops += &stroke(&[(1.2, 5.0), (4.0, 1.8), (8.8, 8.6)]),
+                MarkKind::Cross => {
+                    ops += &stroke(&[(1.6, 1.6), (8.4, 8.4)]);
+                    ops += &stroke(&[(1.6, 8.4), (8.4, 1.6)]);
+                }
+                MarkKind::Text => {
+                    for (row, line) in m.text.split('\n').enumerate() {
+                        let line = win_ansi(line.trim_end_matches('\r'))?;
+                        if !line.is_empty() {
+                            let down = y - row as f64 * LINE_HEIGHT * s;
+                            ops += &format!("BT /{FONT} {s:.2} Tf 0 g {x:.2} {down:.2} Td <{}> Tj ET\n", hex(&line));
+                            writes = true;
+                        }
+                    }
+                }
+            }
+        }
+        let mut resources: Vec<(&str, &str, &QPdfObject)> = Vec::new();
+        if let (Some(picture), true) = (&picture, placements.iter().any(|p| p.page == index)) {
+            resources.push(("/XObject", &name, picture));
+        }
+        if writes {
+            resources.push(("/Font", FONT, &font));
+        }
+        draw_over(&pdf, page, matrix, &ops, &resources);
     }
     write_atomic(out, &[&src.path], |tmp| Ok(pdf.writer().write(tmp)?))
 }
@@ -153,6 +238,82 @@ mod tests {
         let path = dir.join("page.pdf");
         pdf.writer().write(&path).unwrap();
         Source::plain(path)
+    }
+
+    fn mark(kind: MarkKind, x: f64, y: f64, size: f64, text: &str) -> Mark {
+        Mark { page: 0, kind, x, y, size, text: text.into() }
+    }
+    /// A 400 x 400 pt page with nothing on it but what `marks` write, at 1 pixel per point.
+    fn written(dir: &Path, marks: &[Mark]) -> (Source, RgbaImage) {
+        let src = Source::plain(fixture_text(dir, "form.pdf", &[]));
+        let out = Source::plain(dir.join("filled.pdf"));
+        fill(&src, None, marks, &out.path).unwrap();
+        let page = test_renderer().page_at_dpi(&out, 0, 72).unwrap();
+        (out, page)
+    }
+    fn dark(img: &RgbaImage, x: u32, y: u32) -> bool {
+        img.get_pixel(x, y).0[0] < 110
+    }
+
+    #[test]
+    fn text_is_written_where_it_was_typed() {
+        let dir = tempfile::tempdir().unwrap();
+        // Starts 100 pt from the left, sitting on the line 80 pt from the top.
+        let (out, _) = written(dir.path(), &[mark(MarkKind::Text, 0.25, 0.2, 20.0, "Jean Dupont\nné à Lyon")]);
+        assert_eq!(test_renderer().page_text(&out, 0).trim().replace("\r\n", "|"), "Jean Dupont|né à Lyon");
+        let boxes = test_renderer().text_boxes(&out, 0);
+        let (left, bottom, _, top) = boxes[0];
+        // PDF measures from the bottom: the first line sits at 400 - 80 = 320.
+        assert!((left - 100.0).abs() < 2.0 && bottom > 314.0 && bottom < 321.0 && top > 330.0 && top < 342.0, "{boxes:?}");
+        // The second line is one line height (1.2 x 20 pt) lower.
+        let second = boxes.last().unwrap();
+        assert!((second.0 - 100.0).abs() < 2.0 && second.1 > 290.0 && second.1 < 297.0, "{boxes:?}");
+    }
+
+    #[test]
+    fn a_tick_and_a_cross_are_drawn_in_their_squares() {
+        let dir = tempfile::tempdir().unwrap();
+        // Two 40 pt squares: a tick with its corner at (100, 100), a cross at (200, 100).
+        let (out, page) = written(dir.path(), &[mark(MarkKind::Check, 0.25, 0.25, 40.0, ""), mark(MarkKind::Cross, 0.5, 0.25, 40.0, "")]);
+        assert_eq!(test_renderer().page_text(&out, 0).trim(), "", "neither is text");
+        // The tick turns near the bottom at four tenths across, and ends top right.
+        assert!(dark(&page, 116, 132) && dark(&page, 134, 107), "tick");
+        assert!(!dark(&page, 104, 104) && !dark(&page, 136, 136), "tick corners stay clear");
+        // The cross passes through the middle and the corners, not the middle of its sides.
+        assert!(dark(&page, 220, 120) && dark(&page, 208, 108) && dark(&page, 232, 108), "cross");
+        assert!(!dark(&page, 220, 104) && !dark(&page, 204, 120), "cross sides stay clear");
+        // Nothing spills outside the squares.
+        assert!((90..250).all(|x| !dark(&page, x, 96) && !dark(&page, x, 144)));
+    }
+
+    #[test]
+    fn marks_follow_a_turned_page_and_go_with_a_signature() {
+        let dir = tempfile::tempdir().unwrap();
+        // 300 x 400 turned a quarter: seen 400 wide and 300 tall.
+        let src = Source::plain(fixture_inherited(dir.path(), "turned.pdf"));
+        let out = Source::plain(dir.path().join("out.pdf"));
+        let tick = Mark { page: 0, kind: MarkKind::Check, x: 0.75, y: 0.0, size: 40.0, text: String::new() };
+        fill(&src, Some((&solid([200, 0, 0, 255]), &[at(0, 0.0, 0.5, 0.25, 0.25)])), &[tick], &out.path).unwrap();
+        let page = test_renderer().page_at_dpi(&out, 0, 72).unwrap();
+        assert_eq!((page.width(), page.height()), (400, 300));
+        assert!(dark(&page, 316, 32), "tick in the top-right part, as seen");
+        assert_eq!(px(&page, 50, 190), [200, 0, 0], "signature lower left, as seen");
+        assert_eq!(px(&page, 200, 150), [255, 255, 255]);
+    }
+
+    #[test]
+    fn refuses_what_it_cannot_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = Source::plain(fixture_text(dir.path(), "form.pdf", &[]));
+        let out = dir.path().join("out.pdf");
+        assert!(matches!(fill(&src, None, &[], &out), Err(Error::Empty)));
+        assert!(matches!(fill(&src, Some((&solid([0, 0, 0, 255]), &[])), &[], &out), Err(Error::Empty)));
+        let arabic = fill(&src, None, &[mark(MarkKind::Text, 0.1, 0.1, 12.0, "مرحبا")], &out);
+        assert!(matches!(arabic, Err(Error::Other(m)) if m.contains("Latin")));
+        assert!(fill(&src, None, &[mark(MarkKind::Text, 0.1, 0.1, 0.0, "a")], &out).is_err());
+        let far = Mark { page: 3, ..mark(MarkKind::Text, 0.1, 0.1, 12.0, "a") };
+        assert!(matches!(fill(&src, None, &[far], &out), Err(Error::NoSuchPage { page: 3, .. })));
+        assert!(!out.exists());
     }
 
     #[test]

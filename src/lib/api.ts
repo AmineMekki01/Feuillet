@@ -129,9 +129,16 @@ export function ocrSaveText(source: Source, text: string, outDir: string): Promi
 /** One copy of the signature: page (0-based) and box in fractions of the page from its top-left. */
 export type Placement = { page: number; x: number; y: number; w: number; h: number };
 
-/** Saves a copy of the PDF with the signature picture (PNG bytes) drawn at each placement. */
-export function signPdf(source: Source, image: Uint8Array, placements: Placement[], out: string): Promise<void> {
-  return invoke("sign_pdf", { source, image: Array.from(image), placements, out });
+/**
+ * Something written on a page. `x`, `y` are fractions of the page from its top-left: for
+ * text, where the first line starts, on the line the letters sit on; for a tick or cross,
+ * the top-left corner of its square. `size` is in points.
+ */
+export type Mark = { page: number; kind: "Text" | "Check" | "Cross"; x: number; y: number; size: number; text: string };
+
+/** Saves a copy of the PDF with the marks written on it and the signature (PNG bytes), if any, at each placement. */
+export function signPdf(source: Source, image: Uint8Array | null, placements: Placement[], marks: Mark[], out: string): Promise<void> {
+  return invoke("sign_pdf", { source, image: image && Array.from(image), placements, marks, out });
 }
 
 /** A photo or scan of a signature with the paper removed, as a PNG. */

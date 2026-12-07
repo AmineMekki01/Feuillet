@@ -22,7 +22,7 @@
     { id: "split", name: m("Split"), blurb: m("Cut one PDF into several files."), component: Split },
     { id: "compress", name: m("Compress"), blurb: m("Make PDFs smaller by shrinking their photos and scans."), component: Compress },
     { id: "ocr", name: m("Make searchable (OCR)"), blurb: m("Read the text in scanned PDFs so you can search and copy it."), component: Ocr },
-    { id: "sign", name: m("Sign"), blurb: m("Draw or import your signature and place it on a PDF."), component: Sign },
+    { id: "sign", name: m("Fill and sign"), blurb: m("Type on a PDF, tick its boxes and add your signature."), component: Sign },
     { id: "redact", name: m("Redact"), blurb: m("Black out names, bank details or any area of a PDF or image, for good."), component: Redact },
     { id: "stamp", name: m("Watermark and numbers"), blurb: m("Stamp a watermark or page numbers on every page."), component: Stamp },
     { id: "protect", name: m("Protect"), blurb: m("Add a password, or remove one you know."), component: Protect },

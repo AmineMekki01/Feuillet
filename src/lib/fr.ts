@@ -196,8 +196,20 @@ export const fr: Record<string, string> = {
     "Les pages comportant une zone masquée sont enregistrées en image : rien ne reste en dessous. Leur texte n'est plus sélectionnable.",
 
   // Sign
-  "Sign": "Signer",
-  "Draw or import your signature and place it on a PDF.": "Dessinez ou importez votre signature et placez-la sur un PDF.",
+  "Fill and sign": "Remplir et signer",
+  "Type on a PDF, tick its boxes and add your signature.": "Écrivez sur un PDF, cochez ses cases et ajoutez votre signature.",
+  "Page, click to write on it": "Page, cliquez pour y écrire",
+  "Write on the page": "Écrire sur la page",
+  "Today's date": "Date du jour",
+  "Tick": "Coche",
+  "Cross": "Croix",
+  "Click on the page where it should go, then type. Drag the dots to move it.":
+    "Cliquez sur la page à l'endroit voulu, puis écrivez. Glissez les points pour déplacer.",
+  "Size": "Taille",
+  "Smaller": "Plus petit",
+  "Larger": "Plus grand",
+  "Move": "Déplacer",
+  "Save filled PDF": "Enregistrer le PDF rempli",
   "Your signature": "Votre signature",
   "Draw your signature here": "Dessinez votre signature ici",
   "Use this signature": "Utiliser cette signature",

@@ -4,10 +4,10 @@
   import {
     errorText, fileName, folderOf, IMAGE_EXTENSIONS, isAppError, joinPath, pdfInfo, renderThumb, signatureFromImage, signPdf,
     stem, withPassword,
-    type PageInfo, type Placement, type Source,
+    type Mark, type PageInfo, type Placement, type Source,
   } from "../lib/api";
   import DropZone from "../lib/DropZone.svelte";
-  import { count, t } from "../lib/i18n.svelte";
+  import { count, language, t } from "../lib/i18n.svelte";
   import SignaturePad from "../lib/SignaturePad.svelte";
 
   const STORED = "feuillet.signature";
@@ -24,6 +24,64 @@
   let ratio = $state(3); // width / height of the signature picture
   let placed = $state<Placed[]>([]);
   let nextId = 0;
+
+  // What is typed on the pages. Here `x`, `y` are the top-left corner of each item.
+  type Written = Mark & { id: number };
+  let written = $state<Written[]>([]);
+  /** What a click on the page adds. */
+  let adding = $state<"text" | "date" | "check" | "cross">("text");
+  let size = $state(12);
+  let active = $state(-1);
+  let sheetWidth = $state(0);
+  let probe = $state<HTMLSpanElement>();
+  const writtenHere = $derived(written.filter((w) => w.page === page));
+  /** Screen pixels per point of the page. */
+  const scale = $derived(info[page] ? sheetWidth / info[page].width : 1);
+  const filled = $derived(written.filter((w) => w.kind !== "Text" || w.text.trim()));
+
+  /** How far below the top of a text box its first line of letters sits, in letter sizes. */
+  function baseline(): number {
+    if (!probe) return 0.95;
+    const box = probe.getBoundingClientRect();
+    return (probe.firstElementChild!.getBoundingClientRect().bottom - box.top) / parseFloat(getComputedStyle(probe).fontSize);
+  }
+
+  function write(e: PointerEvent) {
+    // Only clicks on the page itself, not on something already placed on it.
+    if (!sheet || e.target !== sheet || e.button !== 0) return;
+    const box = sheet.getBoundingClientRect();
+    const [x, y] = [(e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height];
+    const kind = adding === "check" ? "Check" : adding === "cross" ? "Cross" : "Text";
+    // Text starts at the click and sits on it; a tick or cross is centred on it.
+    const [left, up] = kind === "Text" ? [0, baseline() * size] : [size / 2, size / 2];
+    const text = adding === "date" ? new Date().toLocaleDateString(language.current === "fr" ? "fr-FR" : "en-GB") : "";
+    written.push({ id: nextId++, page, kind, x: x - (left * scale) / box.width, y: y - (up * scale) / box.height, size, text });
+    active = written[written.length - 1].id;
+    if (adding === "date") adding = "text";
+    // The press would otherwise take the focus away from the text just made.
+    e.preventDefault();
+  }
+  function focusNew(node: HTMLElement, id: number) {
+    if (id === active) node.focus();
+  }
+  function resize(by: number) {
+    size = Math.max(6, Math.min(72, size + by));
+    const item = written.find((w) => w.id === active);
+    if (item) item.size = size;
+  }
+
+  let moving: { item: Written; x: number; y: number; from: { x: number; y: number } } | null = null;
+  function grab(item: Written, e: PointerEvent) {
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    moving = { item, x: e.clientX, y: e.clientY, from: { x: item.x, y: item.y } };
+  }
+  function move(e: PointerEvent) {
+    if (!moving || !sheet) return;
+    const box = sheet.getBoundingClientRect();
+    moving.item.x = Math.max(0, Math.min(0.98, moving.from.x + (e.clientX - moving.x) / box.width));
+    moving.item.y = Math.max(0, Math.min(0.98, moving.from.y + (e.clientY - moving.y) / box.height));
+  }
 
   let busy = $state(false);
   let problem = $state("");
@@ -63,6 +121,7 @@
       source = next;
       page = 0;
       placed = [];
+      written = [];
     } catch (e) {
       if (!(isAppError(e) && e.kind === "Cancelled")) problem = errorText(e);
     }
@@ -130,18 +189,25 @@
     }
   }
 
-  async function write() {
+  async function store() {
     if (!source) return;
     const out = await save({
-      defaultPath: joinPath(folderOf(source.path), `${stem(source.path)}-signed.pdf`),
+      defaultPath: joinPath(folderOf(source.path), `${stem(source.path)}-${placed.length ? "signed" : "filled"}.pdf`),
       filters: [{ name: "PDF", extensions: ["pdf"] }],
     });
     if (!out) return;
     busy = true;
     problem = saved = "";
     try {
-      const png = new Uint8Array(await (await fetch(signature)).arrayBuffer());
-      await signPdf($state.snapshot(source), png, placed.map(({ page, x, y, w, h }) => ({ page, x, y, w, h })), out);
+      const png = placed.length ? new Uint8Array(await (await fetch(signature)).arrayBuffer()) : null;
+      // The engine wants the line text sits on, not the top of its box.
+      const down = baseline();
+      const marks = filled.map(({ page, kind, x, y, size, text }) => ({
+        page, kind, x, size,
+        y: kind === "Text" ? y + (down * size) / info[page].height : y,
+        text: text.replace(/\s+$/, ""),
+      }));
+      await signPdf($state.snapshot(source), png, placed.map(({ page, x, y, w, h }) => ({ page, x, y, w, h })), marks, out);
       saved = out;
     } catch (e) {
       problem = errorText(e);
@@ -166,7 +232,49 @@
             <strong class="name">{fileName(source.path)}</strong>
             <button class="quiet" onclick={() => (source = null)} disabled={busy}>{t("Choose another")}</button>
           </div>
-          <div class="sheet" bind:this={sheet} style:aspect-ratio="{info[page].width} / {info[page].height}">
+          <div
+            class="sheet"
+            role="application"
+            aria-label={t("Page, click to write on it")}
+            bind:this={sheet}
+            bind:clientWidth={sheetWidth}
+            style:aspect-ratio="{info[page].width} / {info[page].height}"
+            onpointerdown={write}
+            onpointermove={move}
+            onpointerup={() => (moving = null)}
+            onpointercancel={() => (moving = null)}
+          >
+            {#each writtenHere as item (item.id)}
+              <div
+                class="written"
+                class:active={item.id === active}
+                role="group"
+                style:left="{item.x * 100}%"
+                style:top="{item.y * 100}%"
+                style:font-size="{item.size * scale}px"
+                onpointerdown={(e) => (e.stopPropagation(), (active = item.id), (size = item.size))}
+              >
+                <span class="grip" role="slider" tabindex="-1" aria-label={t("Move")} aria-valuenow={Math.round(item.x * 100)} onpointerdown={(e) => grab(item, e)}>⠿</span>
+                {#if item.kind === "Text"}
+                  <div
+                    class="words"
+                    contenteditable="plaintext-only"
+                    role="textbox"
+                    tabindex="0"
+                    aria-label={t("Text")}
+                    spellcheck="false"
+                    bind:innerText={item.text}
+                    use:focusNew={item.id}
+                    onblur={() => item.text.trim() || (written = written.filter((w) => w.id !== item.id))}
+                  ></div>
+                {:else}
+                  <svg viewBox="0 0 10 10" aria-label={item.kind === "Check" ? t("Tick") : t("Cross")}>
+                    <path d={item.kind === "Check" ? "M1.2 5 4 8.2 8.8 1.4" : "M1.6 1.6 8.4 8.4M1.6 8.4 8.4 1.6"} />
+                  </svg>
+                {/if}
+                <button class="remove" aria-label={t("Remove")} onpointerdown={(e) => e.stopPropagation()} onclick={() => (written = written.filter((w) => w.id !== item.id))}>✕</button>
+              </div>
+            {/each}
             {#if pageUrl}<img src={pageUrl} alt="{t('Page')} {page + 1}" draggable="false" />{/if}
             {#each onThisPage as item (item.id)}
               <div
@@ -201,6 +309,22 @@
         </div>
 
         <aside>
+          <h2>{t("Write on the page")}</h2>
+          <div class="row kinds">
+            <button class:on={adding === "text"} onclick={() => (adding = "text")}>{t("Text")}</button>
+            <button class:on={adding === "date"} onclick={() => (adding = "date")}>{t("Today's date")}</button>
+            <button class:on={adding === "check"} onclick={() => (adding = "check")} aria-label={t("Tick")}>✓</button>
+            <button class:on={adding === "cross"} onclick={() => (adding = "cross")} aria-label={t("Cross")}>✕</button>
+          </div>
+          <p class="soft">{t("Click on the page where it should go, then type. Drag the dots to move it.")}</p>
+          <div class="row">
+            <span>{t("Size")}</span>
+            <button onclick={() => resize(-1)} aria-label={t("Smaller")}>−</button>
+            <span class="size">{size}</span>
+            <button onclick={() => resize(1)} aria-label={t("Larger")}>+</button>
+          </div>
+          <span class="probe words" bind:this={probe} aria-hidden="true"><i></i>x</span>
+
           <h2>{t("Your signature")}</h2>
           {#if signature}
             <div class="preview"><img src={signature} alt={t("Your signature")} /></div>
@@ -224,14 +348,16 @@
 
   {#if source}
     <div class="actions row">
-      <span class="soft">{t("This adds a picture of your signature. It is not a certified digital signature.")}</span>
+      {#if placed.length}<span class="soft">{t("This adds a picture of your signature. It is not a certified digital signature.")}</span>{/if}
       <span class="grow"></span>
       {#if saved}
         <span class="ok">{t("Saved {name}", { name: fileName(saved) })}</span>
         <button onclick={() => revealItemInDir(saved)}>{t("Show in folder")}</button>
       {/if}
       {#if placed.length}<span class="soft">{count(placed.length, "{n} signature placed", "{n} signatures placed")}</span>{/if}
-      <button class="primary" onclick={write} disabled={busy || placed.length === 0}>{busy ? t("Saving…") : t("Save signed PDF")}</button>
+      <button class="primary" onclick={store} disabled={busy || (placed.length === 0 && filled.length === 0)}>
+        {busy ? t("Saving…") : placed.length ? t("Save signed PDF") : t("Save filled PDF")}
+      </button>
     </div>
   {/if}
 </section>
@@ -249,7 +375,39 @@
     background: #fff;
     box-shadow: var(--lift);
   }
-  .sheet > img { display: block; width: 100%; height: 100%; }
+  .sheet { cursor: text; }
+  .sheet > img { display: block; width: 100%; height: 100%; pointer-events: none; }
+  /* Typed text is shown as it will be written: same typeface, size and line spacing. */
+  .words { font-family: Helvetica, Arial, "Liberation Sans", sans-serif; line-height: 1.2; white-space: pre; color: #000; }
+  .written { position: absolute; display: flex; }
+  .written .words { min-width: 0.5em; outline: none; cursor: text; -webkit-user-select: text; user-select: text; }
+  .written svg { width: 1em; height: 1em; display: block; }
+  .written path { fill: none; stroke: #000; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+  .written.active, .written:hover { outline: 1px dashed var(--blue); outline-offset: 2px; }
+  .written .grip, .written .remove { display: none; }
+  .written.active .grip, .written:hover .grip { display: block; }
+  .written.active .remove, .written:hover .remove { display: block; }
+  /* Beside the text, not on it. */
+  .written .remove { top: 50%; right: auto; left: 100%; translate: 6px -50%; }
+  .grip {
+    position: absolute;
+    right: 100%;
+    top: 50%;
+    translate: -3px -50%;
+    font-size: 14px;
+    line-height: 1;
+    padding: 2px;
+    color: var(--blue);
+    cursor: move;
+    touch-action: none;
+  }
+  .probe { position: absolute; visibility: hidden; font-size: 100px; pointer-events: none; }
+  .probe i { display: inline-block; width: 0; height: 0; }
+  .kinds { gap: 6px; }
+  .kinds button { padding: 5px 10px; }
+  .kinds .on { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+  .size { min-width: 2ch; text-align: center; }
+  aside h2:not(:first-child) { margin-top: 8px; }
   .placed {
     position: absolute;
     outline: 1.5px dashed var(--blue);

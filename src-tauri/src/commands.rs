@@ -11,7 +11,7 @@ use crate::engine::output::{free_stem, numbered, unique_path};
 use crate::engine::protect::{protect, unlock};
 use crate::engine::redact::{chars_of_lines, find, redact, Kind};
 use crate::engine::render::{to_jpeg, PageFormat, PdfInfo, Renderer};
-use crate::engine::sign::{ink_from_photo, place_image, Placement};
+use crate::engine::sign::{fill, ink_from_photo, Mark, Placement};
 use crate::engine::source::Source;
 use crate::engine::stamp::{stamp, Stamp};
 use std::path::{Path, PathBuf};
@@ -109,17 +109,24 @@ pub async fn pdf_to_images(
 /// Largest signature picture we accept, per side, in pixels.
 const MAX_SIGNATURE_SIDE: u32 = 4000;
 
-/// Saves a copy of the PDF with the signature picture (PNG bytes) drawn at each placement.
+/// Saves a copy of the PDF with the marks written on it and, if there is one, the
+/// signature picture (PNG bytes) drawn at each placement.
 #[tauri::command]
-pub async fn sign_pdf(source: Source, image: Vec<u8>, placements: Vec<Placement>, out: PathBuf) -> Result<()> {
+pub async fn sign_pdf(source: Source, image: Option<Vec<u8>>, placements: Vec<Placement>, marks: Vec<Mark>, out: PathBuf) -> Result<()> {
     blocking(move || {
-        let picture = image::load_from_memory_with_format(&image, image::ImageFormat::Png)
-            .map_err(|_| Error::Other("The signature could not be read".into()))?
-            .into_rgba8();
-        if picture.width() > MAX_SIGNATURE_SIDE || picture.height() > MAX_SIGNATURE_SIDE {
-            return Err(Error::Other("The signature picture is too large".into()));
-        }
-        place_image(&source, &picture, &placements, &out)
+        let picture = match image {
+            Some(png) if !placements.is_empty() => {
+                let picture = image::load_from_memory_with_format(&png, image::ImageFormat::Png)
+                    .map_err(|_| Error::Other("The signature could not be read".into()))?
+                    .into_rgba8();
+                if picture.width() > MAX_SIGNATURE_SIDE || picture.height() > MAX_SIGNATURE_SIDE {
+                    return Err(Error::Other("The signature picture is too large".into()));
+                }
+                Some(picture)
+            }
+            _ => None,
+        };
+        fill(&source, picture.as_ref().map(|p| (p, placements.as_slice())), &marks, &out)
     })
     .await
 }

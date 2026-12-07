@@ -10,7 +10,7 @@ A free, offline PDF and image toolkit for macOS, Windows and Linux. Everything h
 | Split | Cut one PDF into several, by page ranges, every N pages, or one file per page |
 | Compress | Make PDFs smaller by shrinking the photos and scans inside them |
 | Make searchable (OCR) | Read the text in scanned PDFs so you can search, select and copy it |
-| Sign | Draw or import your signature and place it on a PDF |
+| Fill and sign | Type on a PDF, tick its boxes, add the date, and place a signature you draw or import |
 | Redact | Black out names, bank details or any area of a PDF or image so they are gone from the file, by hand or found automatically |
 | Watermark and numbers | Stamp a watermark or page numbers on every page |
 | Protect | Add a password, or remove one you know |

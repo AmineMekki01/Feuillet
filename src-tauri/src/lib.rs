@@ -42,6 +42,8 @@ pub fn run() {
             commands::stamp_batch,
             commands::sign_pdf,
             commands::signature_from_image,
+            commands::redact_find,
+            commands::redact_pdf,
             commands::ocr_engines,
             commands::ocr_page,
             commands::ocr_page_image,

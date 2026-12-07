@@ -6,12 +6,12 @@ use super::stamp::{draw_over, view};
 use image::RgbaImage;
 use qpdf::{QPdfDictionary, QPdfObject, QPdfObjectLike, QPdfObjectType, QPdfStream};
 use std::collections::HashSet;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 /// Where one copy of the signature goes: a page (0-based) and a box on it as the reader
 /// sees the page, in fractions of its width and height from the top-left corner.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Placement {
     pub page: u32,
     pub x: f64,

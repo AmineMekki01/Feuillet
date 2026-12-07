@@ -1421,6 +1421,7 @@ dependencies = [
  "ort",
  "pdfium-render",
  "qpdf",
+ "regex",
  "serde",
  "serde_json",
  "tauri",

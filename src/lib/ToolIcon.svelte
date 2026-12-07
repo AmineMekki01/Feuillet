@@ -14,6 +14,8 @@
     <rect class="sheet" x="8" y="6" width="26" height="36" /><path class="stroke" d="M13 14h16M13 20h10M13 26h7" /><circle class="mark" cx="30" cy="30" r="8" /><path class="stroke" d="M36 36l6 6" />
   {:else if id === "sign"}
     <rect class="sheet" x="10" y="6" width="28" height="36" /><path class="stroke" d="M15 14h18M15 20h12" /><path class="band thin" d="M14 34c3-7 5-7 6-2s3 4 5-1 3-3 4 0 2 2 5 1" />
+  {:else if id === "redact"}
+    <rect class="sheet" x="10" y="6" width="28" height="36" /><path class="stroke" d="M15 14h18M15 34h10" /><rect class="ink" x="15" y="20" width="18" height="7" />
   {:else if id === "stamp"}
     <rect class="sheet" x="10" y="6" width="28" height="36" /><path class="band" d="M14 34 34 12" /><path class="stroke" d="M20 37h8" />
   {:else if id === "protect"}
@@ -32,6 +34,7 @@
   .mark { fill: var(--marker); stroke: var(--ink); stroke-width: 1.5; }
   .stroke, .cut { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   .cut { stroke-dasharray: 3 3; }
+  .ink { fill: var(--ink); }
   .band { fill: none; stroke: var(--marker); stroke-width: 6; stroke-linecap: round; }
   .band.thin { stroke: var(--blue); stroke-width: 2; stroke-linejoin: round; }
 </style>

@@ -140,6 +140,18 @@ export async function signatureFromImage(path: string): Promise<Blob> {
   return new Blob([bytes], { type: "image/png" });
 }
 
+export type RedactKind = "Bank" | "Card" | "Email" | "Phone" | "SocialSecurity";
+
+/** Areas over everything of the given kinds, and over the given words, in the whole PDF. */
+export function redactFind(source: Source, kinds: RedactKind[], words: string[]): Promise<Placement[]> {
+  return invoke("redact_find", { source, kinds, words });
+}
+
+/** Saves a copy of the PDF where every area is blacked out with nothing underneath. */
+export function redactPdf(source: Source, areas: Placement[], out: string): Promise<void> {
+  return invoke("redact_pdf", { source, areas, out });
+}
+
 export type CompressLevel = "Light" | "Balanced" | "Strong";
 
 export function compressBatch(sources: Source[], level: CompressLevel, outDir: string, onEvent: (e: JobEvent) => void) {

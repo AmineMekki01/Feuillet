@@ -155,6 +155,35 @@ export const fr: Record<string, string> = {
   "Originals are kept; stamped copies are saved next to them.":
     "Les originaux sont conservés ; les copies sont enregistrées à côté.",
 
+  // Redact
+  "Redact": "Caviarder",
+  "Black out names, bank details or any area, for good.": "Noircissez des noms, des coordonnées bancaires ou toute zone, définitivement.",
+  "Page, drag to hide an area": "Page, glissez pour masquer une zone",
+  "Hidden area, drag to move": "Zone masquée, glissez pour déplacer",
+  "Remove this area": "Retirer cette zone",
+  "Hide by hand": "Masquer à la main",
+  "Drag on the page to draw a box over what to hide.": "Glissez sur la page pour tracer un cadre sur ce qu'il faut masquer.",
+  "Find automatically": "Trouver automatiquement",
+  "Bank account numbers (IBAN, RIB)": "Numéros de compte bancaire (IBAN, RIB)",
+  "Card numbers": "Numéros de carte",
+  "French social security numbers": "Numéros de sécurité sociale",
+  "Email addresses": "Adresses e-mail",
+  "Phone numbers": "Numéros de téléphone",
+  "Words or names to hide, one per line": "Mots ou noms à masquer, un par ligne",
+  "Find in the whole document": "Chercher dans tout le document",
+  "Searching…": "Recherche…",
+  "{n} area found. Check each one before saving.": "{n} zone trouvée. Vérifiez-la avant d'enregistrer.",
+  "{n} areas found. Check each one before saving.": "{n} zones trouvées. Vérifiez-les avant d'enregistrer.",
+  "Nothing found. Scanned pages have no text to search: make them searchable first, or hide by hand.":
+    "Rien trouvé. Les pages numérisées n'ont pas de texte où chercher : rendez-les d'abord consultables, ou masquez à la main.",
+  "Page {page}": "Page {page}",
+  "Remove all": "Tout retirer",
+  "{n} area to hide": "{n} zone à masquer",
+  "{n} areas to hide": "{n} zones à masquer",
+  "Save redacted PDF": "Enregistrer le PDF caviardé",
+  "Pages with a hidden area are saved as pictures, so nothing is left underneath. Their text can no longer be selected.":
+    "Les pages comportant une zone masquée sont enregistrées en image : rien ne reste en dessous. Leur texte n'est plus sélectionnable.",
+
   // Sign
   "Sign": "Signer",
   "Draw or import your signature and place it on a PDF.": "Dessinez ou importez votre signature et placez-la sur un PDF.",

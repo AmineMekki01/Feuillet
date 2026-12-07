@@ -9,6 +9,7 @@ use crate::engine::images::{
 use crate::engine::ocr::{self, Engines, Line, NativeEngine};
 use crate::engine::output::{free_stem, numbered, unique_path};
 use crate::engine::protect::{protect, unlock};
+use crate::engine::redact::{find, redact, Kind};
 use crate::engine::render::{to_jpeg, PageFormat, PdfInfo, Renderer};
 use crate::engine::sign::{ink_from_photo, place_image, Placement};
 use crate::engine::source::Source;
@@ -136,6 +137,27 @@ pub async fn signature_from_image(path: PathBuf) -> Result<Response> {
         Ok(Response::new(png.into_inner()))
     })
     .await
+}
+
+// ---- Redaction ----------------------------------------------------------------------
+
+/// Areas over everything of the given kinds, and over the given words, in the whole PDF.
+#[tauri::command]
+pub async fn redact_find(
+    renderer: State<'_, SharedRenderer>,
+    source: Source,
+    kinds: Vec<Kind>,
+    words: Vec<String>,
+) -> Result<Vec<Placement>> {
+    let renderer = renderer.inner().clone();
+    blocking(move || Ok(find(&renderer.page_chars(&source)?, &kinds, &words))).await
+}
+
+/// Saves a copy of the PDF where every area is blacked out with nothing underneath.
+#[tauri::command]
+pub async fn redact_pdf(renderer: State<'_, SharedRenderer>, source: Source, areas: Vec<Placement>, out: PathBuf) -> Result<()> {
+    let renderer = renderer.inner().clone();
+    blocking(move || redact(&renderer, &source, &areas, &out)).await
 }
 
 // ---- Text recognition ---------------------------------------------------------------

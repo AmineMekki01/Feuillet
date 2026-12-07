@@ -11,6 +11,7 @@
   import Organize from "./tools/Organize.svelte";
   import PdfToImages from "./tools/PdfToImages.svelte";
   import Protect from "./tools/Protect.svelte";
+  import Redact from "./tools/Redact.svelte";
   import Sign from "./tools/Sign.svelte";
   import Split from "./tools/Split.svelte";
   import Stamp from "./tools/Stamp.svelte";
@@ -22,6 +23,7 @@
     { id: "compress", name: m("Compress"), blurb: m("Make PDFs smaller by shrinking their photos and scans."), component: Compress },
     { id: "ocr", name: m("Make searchable (OCR)"), blurb: m("Read the text in scanned PDFs so you can search and copy it."), component: Ocr },
     { id: "sign", name: m("Sign"), blurb: m("Draw or import your signature and place it on a PDF."), component: Sign },
+    { id: "redact", name: m("Redact"), blurb: m("Black out names, bank details or any area, for good."), component: Redact },
     { id: "stamp", name: m("Watermark and numbers"), blurb: m("Stamp a watermark or page numbers on every page."), component: Stamp },
     { id: "protect", name: m("Protect"), blurb: m("Add a password, or remove one you know."), component: Protect },
     { id: "images-to-pdf", name: m("Images to PDF"), blurb: m("Put photos or scans into one PDF."), component: ImagesToPdf },

@@ -2,6 +2,14 @@
 
 A free, offline PDF and image toolkit for macOS, Windows and Linux. Everything happens on your computer: no uploads, no server, no account. The app never connects to the internet.
 
+![The home screen of Feuillet: a sheet to drop a file on, and the list of tools on the left](docs/screenshot.png)
+
+## How it works
+
+Drop a PDF or an image on the home screen and Feuillet shows the tools that can open it. You can also pick a tool in the sidebar first and add files there.
+
+The app is in English and French, and follows the light or dark mode of your system.
+
 ## What it does
 
 | Tool | What you can do |
@@ -10,19 +18,19 @@ A free, offline PDF and image toolkit for macOS, Windows and Linux. Everything h
 | Split | Cut one PDF into several, by page ranges, every N pages, or one file per page |
 | Compress | Make PDFs smaller by shrinking the photos and scans inside them |
 | Make searchable (OCR) | Read the text in scanned PDFs so you can search, select and copy it |
-| Fill and sign | Type on a PDF, tick its boxes, add the date, and place a signature you draw or import |
-| Redact | Black out names, bank details or any area of a PDF or image so they are gone from the file, by hand or found automatically |
+| Fill and sign | Type on a PDF, tick its boxes, add the date, and place a signature you draw or import. Feuillet can put the signature where the document asks for one, and remembers your name, address and other details so you fill them in one click. |
+| Redact | Black out names, bank details or any area of a PDF or image so they are gone from the file, by hand or found automatically. Zoom in to work on small print. |
 | Watermark and numbers | Stamp a watermark or page numbers on every page |
 | Protect | Add a password, or remove one you know |
 | Images to PDF | Put photos or scans into one PDF |
 | PDF to images | Save pages as PNG or JPEG |
 | Convert images | Change format (JPG, PNG, WebP) or size of many images at once. Reads iPhone photos (HEIC). |
 
-Feuillet never changes your original files. Results are saved as new files.
+Feuillet never changes your original files. Results are saved as new files. Your signature and saved details are kept only on your computer.
 
 ## Install
 
-Download the installer for your system from the Releases page.
+Download the installer for your system from the [Releases page](https://github.com/AmineMekki01/Feuillet/releases).
 
 The installers are not code-signed yet, so the first launch shows a warning:
 
@@ -48,8 +56,8 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## Built with
 
-[Tauri](https://tauri.app), [Svelte](https://svelte.dev), [qpdf](https://qpdf.sourceforge.io) (Apache-2.0), [PDFium](https://pdfium.googlesource.com/pdfium/) (BSD-3-Clause), [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) models run by [ONNX Runtime](https://onnxruntime.ai), [Tesseract](https://github.com/tesseract-ocr/tesseract) and the Rust [image](https://github.com/image-rs/image) crate (MIT/Apache-2.0).
+[Tauri](https://tauri.app), [Svelte](https://svelte.dev), [qpdf](https://qpdf.sourceforge.io) (Apache-2.0), [PDFium](https://pdfium.googlesource.com/pdfium/) (BSD-3-Clause), [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) models run by [ONNX Runtime](https://onnxruntime.ai), [Tesseract](https://github.com/tesseract-ocr/tesseract) and the Rust [image](https://github.com/image-rs/image) crate (MIT/Apache-2.0). The typefaces are [Instrument Sans](https://github.com/Instrument/instrument-sans) and [Instrument Serif](https://github.com/Instrument/instrument-serif) (OFL-1.1), bundled with the app.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Licenses of the software Feuillet is built on are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and inside the app under "Open-source licenses".
+MIT. See [LICENSE](LICENSE). Licenses of the software Feuillet is built on are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and inside the app under "Licenses".

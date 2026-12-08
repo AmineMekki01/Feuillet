@@ -179,6 +179,12 @@ importers:
         specifier: ^7.0.0
         version: 7.0.0
     devDependencies:
+      '@fontsource-variable/instrument-sans':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/instrument-serif':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@sveltejs/vite-plugin-svelte':
         specifier: ^7.1.2
         version: 7.3.3(svelte@5.60.2)(vite@8.4.1(@types/node@26.6.11))
@@ -205,6 +211,12 @@ importers:
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11))
 
 packages:
+
+  '@fontsource-variable/instrument-sans@5.3.1':
+    resolution: {integrity: sha512-wzGCv+XcXpLmEGHols6perKNHgP9yzf4Qvrr2Q7z10wb2SxAHmYJDsVzXSGhBrabKMalfFHBC0zOIL6MiGkK9A==}
+
+  '@fontsource/instrument-serif@5.3.1':
+    resolution: {integrity: sha512-Z1xRLMeqGfl774ebhwMG7LeOjheQVb/y8vonL7stYirkT/tKA506JJr2Pa0gwHBaiYMMf6CN+cw9bpPhBKdhHQ==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -843,6 +855,10 @@ packages:
     resolution: {integrity: sha512-+J9RrgTKOmlxFSDHo0pI1xM6BLVUv+o0ZT9ANtCxGkjIVCCUdx9alUF8Gm+dGLKbkkkidWIHFDZHDMpfITt4+w==}
 
 snapshots:
+
+  '@fontsource-variable/instrument-sans@5.3.1': {}
+
+  '@fontsource/instrument-serif@5.3.1': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

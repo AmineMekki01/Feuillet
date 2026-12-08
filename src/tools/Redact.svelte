@@ -180,25 +180,27 @@
 </script>
 
 <section class="tool">
+  {#if source}
+    <div class="toolbar row">
+      {#if !picture}
+        <button class="square" onclick={() => page--} disabled={page === 0} aria-label={t("Previous page")}>‹</button>
+        <span>{t("Page {done} of {total}", { done: page + 1, total: info.length })}</span>
+        <button class="square" onclick={() => page++} disabled={page >= info.length - 1} aria-label={t("Next page")}>›</button>
+      {/if}
+      <span class="soft name">{fileName(source.path)}</span>
+      <button class="quiet" onclick={() => (source = null)} disabled={busy}>{t("Choose another")}</button>
+      <span class="grow"></span>
+      <button class="square" onclick={() => (zoom = clampZoom(zoom / 1.25))} disabled={zoom <= MIN_ZOOM} aria-label={t("Zoom out")}>−</button>
+      <button class="quiet percent" onclick={() => (zoom = 1)} title={t("Back to full page width")}>{Math.round(zoom * 100)}%</button>
+      <button class="square" onclick={() => (zoom = clampZoom(zoom * 1.25))} disabled={zoom >= MAX_ZOOM} aria-label={t("Zoom in")}>+</button>
+    </div>
+  {/if}
   <div class="work">
     {#if !source}
       <DropZone accept={["pdf", ...IMAGE_EXTENSIONS]} multiple={false} label={t("a PDF or an image")} onfiles={load} />
     {:else}
       <div class="columns">
         <div class="pageside">
-          <div class="row nav">
-            {#if !picture}
-              <button onclick={() => page--} disabled={page === 0} aria-label={t("Previous page")}>‹</button>
-              <span>{t("Page {done} of {total}", { done: page + 1, total: info.length })}</span>
-              <button onclick={() => page++} disabled={page >= info.length - 1} aria-label={t("Next page")}>›</button>
-            {/if}
-            <button onclick={() => (zoom = clampZoom(zoom / 1.25))} disabled={zoom <= MIN_ZOOM} aria-label={t("Zoom out")}>−</button>
-            <button class="quiet" onclick={() => (zoom = 1)} title={t("Back to full page width")}>{Math.round(zoom * 100)}%</button>
-            <button onclick={() => (zoom = clampZoom(zoom * 1.25))} disabled={zoom >= MAX_ZOOM} aria-label={t("Zoom in")}>+</button>
-            <span class="grow"></span>
-            <strong class="name">{fileName(source.path)}</strong>
-            <button class="quiet" onclick={() => (source = null)} disabled={busy}>{t("Choose another")}</button>
-          </div>
           <div class="zoomed">
           <div
             class="sheet"
@@ -293,7 +295,10 @@
 
 <style>
   .columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
-  .nav { margin-bottom: 10px; }
+  .toolbar { gap: 4px; padding: 8px 28px; margin-top: 14px; background: var(--sheet); border-block: 1px solid var(--line); }
+  .toolbar .name { margin-left: 8px; }
+  .square { width: 34px; padding: 0; }
+  .percent { min-width: 56px; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30ch; }
   /* The page at the full width of its column, keeping its shape; the work area scrolls. */
   .zoomed { overflow-x: auto; padding: 4px; }
@@ -337,7 +342,7 @@
     touch-action: none;
   }
   /* Stays in view while the page scrolls, and scrolls by itself in a short window. */
-  aside { position: sticky; top: 0; max-height: calc(100vh - 170px); overflow-y: auto; display: grid; gap: 10px; align-content: start; background: var(--sheet); padding: 16px; border-radius: 2px; box-shadow: var(--lift); }
+  aside { position: sticky; top: 0; max-height: calc(100vh - 250px); overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; background: var(--sheet); padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
   aside h2 { font-size: 15px; }
   aside h2:not(:first-child) { margin-top: 8px; }
   aside p, aside label { font-size: 13px; }

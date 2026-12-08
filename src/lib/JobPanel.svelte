@@ -160,8 +160,8 @@
 </section>
 
 <style>
-  ul { list-style: none; margin: 0 0 14px; padding: 0; background: var(--sheet); box-shadow: var(--lift); border-radius: 2px; }
-  li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  ul { list-style: none; margin: 0 0 10px; padding: 0; background: var(--sheet); border: 1px solid var(--line); border-radius: 8px; }
+  li { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--line); }
   li:last-child { border-bottom: 0; }
   .state { width: 1.2em; text-align: center; font-weight: 700; }
   li.done .state { color: var(--ok); }

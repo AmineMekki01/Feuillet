@@ -3,7 +3,7 @@
   let { id }: { id: string } = $props();
 </script>
 
-<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
+<svg viewBox="0 0 48 48" width="24" height="24" aria-hidden="true">
   {#if id === "organize"}
     <rect class="sheet" x="6" y="12" width="20" height="26" /><rect class="sheet" x="14" y="8" width="20" height="26" /><rect class="sheet mark" x="22" y="14" width="20" height="26" />
   {:else if id === "split"}
@@ -30,11 +30,12 @@
 </svg>
 
 <style>
-  .sheet { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.5; }
-  .mark { fill: var(--marker); stroke: var(--ink); stroke-width: 1.5; }
-  .stroke, .cut { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  svg { flex: none; }
+  .sheet { fill: var(--sheet); stroke: var(--ink); stroke-width: 2.4; }
+  .mark { fill: var(--marker); stroke: var(--ink); stroke-width: 2.4; }
+  .stroke, .cut { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
   .cut { stroke-dasharray: 3 3; }
   .ink { fill: var(--ink); }
-  .band { fill: none; stroke: var(--marker); stroke-width: 6; stroke-linecap: round; }
-  .band.thin { stroke: var(--blue); stroke-width: 2; stroke-linejoin: round; }
+  .band { fill: none; stroke: var(--marker); stroke-width: 7; stroke-linecap: round; }
+  .band.thin { stroke: var(--blue); stroke-width: 3; stroke-linejoin: round; }
 </style>

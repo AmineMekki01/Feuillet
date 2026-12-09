@@ -15,6 +15,7 @@
   import PdfToImages from "./tools/PdfToImages.svelte";
   import Protect from "./tools/Protect.svelte";
   import Clean from "./tools/Clean.svelte";
+  import Crop from "./tools/Crop.svelte";
   import Redact from "./tools/Redact.svelte";
   import Sign from "./tools/Sign.svelte";
   import Split from "./tools/Split.svelte";
@@ -28,6 +29,7 @@
       tools: [
         { id: "organize", name: m("Organize"), blurb: m("Merge files, reorder, rotate, delete or pull out pages."), accept: PDF, component: Organize },
         { id: "split", name: m("Split"), blurb: m("Cut one PDF into several files."), accept: PDF, component: Split },
+        { id: "crop", name: m("Crop and resize"), blurb: m("Keep part of a PDF's pages or of a picture, and bring it to the size you need."), accept: [...PDF, ...IMAGE_EXTENSIONS], component: Crop },
       ],
     },
     {

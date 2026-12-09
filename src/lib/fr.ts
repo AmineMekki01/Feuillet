@@ -249,6 +249,31 @@ export const fr: Record<string, string> = {
   "Forget it": "L'oublier",
   "Page": "Page",
 
+  // Crop and resize
+  "Crop and resize": "Rogner et taille",
+  "Keep part of a PDF's pages or of a picture, and bring it to the size you need.":
+    "Gardez une partie des pages d'un PDF ou d'une image, et mettez-la à la taille voulue.",
+  "Crop": "Rogner",
+  "Pull the corners, or drag on the page to draw the part to keep.": "Tirez les coins, ou tracez sur la page la partie à garder.",
+  "Page, drag to choose the part to keep": "Page, faites glisser pour choisir la partie à garder",
+  "The part that is kept, drag to move": "La partie gardée, faites glisser pour la déplacer",
+  "Square": "Carré",
+  "Kept part: {w} × {h} pixels": "Partie gardée : {w} × {h} pixels",
+  "Crop every page the same way": "Rogner toutes les pages de la même façon",
+  "Crop this page only": "Rogner cette page seulement",
+  "Keep the whole picture": "Garder toute l'image",
+  "Keep the whole page": "Garder toute la page",
+  "Page size": "Format de page",
+  "Keep as it is": "Ne pas changer",
+  "US Letter": "Letter (US)",
+  "US Legal": "Legal (US)",
+  "Every page is scaled to fit the paper and centred, upright or sideways as it is now.":
+    "Chaque page est mise à l'échelle du papier et centrée, en portrait ou en paysage comme elle l'est.",
+  "Saved as a new picture. The original is kept.": "Enregistrée comme nouvelle image. L'original est conservé.",
+  "Saved as a new PDF. What is cropped away is hidden, not deleted: use Redact for anything that must be gone.":
+    "Enregistré comme nouveau PDF. Ce qui est rogné est masqué, pas supprimé : utilisez Caviarder pour ce qui doit disparaître.",
+  "Save image": "Enregistrer l'image",
+
   // Remove hidden data
   "Remove hidden data": "Données cachées",
   "Remove them": "Les retirer",
@@ -283,7 +308,6 @@ export const fr: Record<string, string> = {
   "{images}, one page each": "{images}, une page chacune",
   "Drag to set the page order. Delete removes the selected images.":
     "Glissez pour fixer l'ordre des pages. Suppr retire les images sélectionnées.",
-  "Page size": "Format de page",
   "Same as each image": "Celui de chaque image",
 
   // PDF to images

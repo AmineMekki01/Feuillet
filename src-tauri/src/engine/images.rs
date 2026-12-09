@@ -242,7 +242,7 @@ pub struct ConvertOptions {
 }
 
 /// Below this JPEG quality a smaller picture looks better than a rougher one.
-const FLOOR_QUALITY: u8 = 50;
+const FLOOR_QUALITY: u8 = 60;
 
 /// Writes `src` as another format, upright, optionally cropped, scaled and kept under a size.
 pub fn convert_image(src: &Path, opts: ConvertOptions, out: &Path) -> Result<()> {
@@ -262,48 +262,70 @@ pub fn convert_image(src: &Path, opts: ConvertOptions, out: &Path) -> Result<()>
         image = resized(image, size)?;
     }
     let quality = opts.quality.clamp(1, 100);
-    let mut bytes = encode(&image, opts.format, quality)?;
-    if let Some(max) = opts.max_bytes {
-        // ponytail: found by trying, a handful of encodings per picture. Fine for photos;
-        // a size estimate would save time on very large batches.
-        for _ in 0..12 {
-            if bytes.len() as u64 <= max {
-                break;
-            }
-            if matches!(opts.format, OutFormat::Jpeg) {
-                // The highest quality that fits, down to the floor.
-                let (mut low, mut high) = (FLOOR_QUALITY.min(quality), quality);
-                let mut best = None;
-                while low <= high {
-                    let middle = (low + high) / 2;
-                    let tried = encode(&image, opts.format, middle)?;
-                    if tried.len() as u64 <= max {
-                        best = Some(tried);
-                        low = middle + 1;
-                    } else {
-                        high = middle - 1;
-                    }
-                }
-                if let Some(best) = best {
-                    bytes = best;
-                    break;
-                }
-                bytes = encode(&image, opts.format, FLOOR_QUALITY.min(quality))?;
-            }
-            // Still too big: fewer pixels. File size goes roughly with the pixel count.
-            let scale = (max as f64 / bytes.len() as f64).sqrt().min(1.0) * 0.95;
-            let side = |v: u32| ((f64::from(v) * scale) as u32).max(1);
-            if image.width() == 1 && image.height() == 1 {
-                break;
-            }
-            image = image.resize_exact(side(image.width()), side(image.height()), FilterType::Lanczos3);
-            bytes = encode(&image, opts.format, quality)?;
-        }
-        if bytes.len() as u64 > max {
-            return Err(Error::Other("This picture cannot be made that small".into()));
-        }
-    }
+    let bytes = match opts.max_bytes {
+        Some(max) => under(&image, opts.format, quality, max)?,
+        None => encode(&image, opts.format, quality)?,
+    };
     write_atomic(out, &[src], |tmp| Ok(std::fs::write(tmp, &bytes)?))
+}
+
+/// The picture encoded in at most `max` bytes, as close to how it is as that allows:
+/// a JPEG first loses quality (down to a floor), then any format loses pixels.
+// ponytail: found by trying, about a dozen encodings for a picture that has to shrink.
+// Fine for photos; a size estimate would save time on very large batches.
+fn under(image: &DynamicImage, format: OutFormat, quality: u8, max: u64) -> Result<Vec<u8>> {
+    let fits = |bytes: &Vec<u8>| bytes.len() as u64 <= max;
+    let jpeg = matches!(format, OutFormat::Jpeg);
+    let floor = if jpeg { FLOOR_QUALITY.min(quality) } else { quality };
+    // The highest quality from the floor up that fits, for a picture that fits at the floor.
+    let best = |picture: &DynamicImage, at_floor: Vec<u8>| -> Result<Vec<u8>> {
+        let (mut low, mut high, mut kept) = (floor + 1, quality, at_floor);
+        while low <= high {
+            let middle = (low + high) / 2;
+            let tried = encode(picture, format, middle)?;
+            if fits(&tried) {
+                kept = tried;
+                low = middle + 1;
+            } else {
+                high = middle - 1;
+            }
+        }
+        Ok(kept)
+    };
+
+    let whole = encode(image, format, quality)?;
+    if fits(&whole) {
+        return Ok(whole);
+    }
+    let at_floor = if jpeg { encode(image, format, floor)? } else { whole };
+    if fits(&at_floor) {
+        return best(image, at_floor);
+    }
+    // Fewer pixels, always scaled from the picture itself so it is only resampled once.
+    // The first guess comes from the sizes (bytes go roughly with the pixel count); then
+    // the gap between the largest scale known to fit and the smallest known not to is halved.
+    let (mut fitting, mut too_big) = (0.0_f64, 1.0_f64);
+    let mut kept: Option<(DynamicImage, Vec<u8>)> = None;
+    let mut scale = (max as f64 / at_floor.len() as f64).sqrt() * 0.95;
+    for _ in 0..7 {
+        let side = |v: u32| ((f64::from(v) * scale).round() as u32).max(1);
+        let smaller = image.resize_exact(side(image.width()), side(image.height()), FilterType::Lanczos3);
+        let tried = encode(&smaller, format, floor)?;
+        if fits(&tried) {
+            fitting = scale;
+            kept = Some((smaller, tried));
+        } else {
+            too_big = scale;
+        }
+        if too_big - fitting < 0.03 && kept.is_some() {
+            break;
+        }
+        scale = (fitting + too_big) / 2.0;
+    }
+    match kept {
+        Some((picture, at_floor)) => best(&picture, at_floor),
+        None => Err(Error::Other("This picture cannot be made that small".into())),
+    }
 }
 
 fn resized(image: DynamicImage, size: Size) -> Result<DynamicImage> {

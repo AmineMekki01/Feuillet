@@ -88,6 +88,18 @@ const CAP_HEIGHT: f64 = 0.72;
 /// bottom-left of the displayed page) into the page's own coordinates, and the displayed
 /// width and height. Accounts for /Rotate and for page boxes that do not start at 0,0.
 pub(super) fn view(page: &QPdfDictionary) -> Result<([f64; 6], f64, f64)> {
+    let [x0, y0, x1, y1] = bounds(page)?;
+    let (w, h) = (x1 - x0, y1 - y0);
+    Ok(match turn(page) {
+        90 => ([0.0, 1.0, -1.0, 0.0, x0 + w, y0], h, w),
+        180 => ([-1.0, 0.0, 0.0, -1.0, x0 + w, y0 + h], w, h),
+        270 => ([0.0, -1.0, 1.0, 0.0, x0, y0 + h], h, w),
+        _ => ([1.0, 0.0, 0.0, 1.0, x0, y0], w, h),
+    })
+}
+
+/// The part of the page that is shown, in the page's own coordinates: left, bottom, right, top.
+pub(super) fn bounds(page: &QPdfDictionary) -> Result<[f64; 4]> {
     let bounds = inherited(page, "/CropBox")
         .or_else(|| inherited(page, "/MediaBox"))
         .filter(|b| b.get_type() == QPdfObjectType::Array)
@@ -95,16 +107,12 @@ pub(super) fn view(page: &QPdfDictionary) -> Result<([f64; 6], f64, f64)> {
         .filter(|b| b.len() == 4)
         .ok_or_else(|| Error::Other("A page has no size".into()))?;
     let at = |i| bounds.get(i).map_or(0.0, |v| QPdfScalar::from(v).as_f64());
-    let (x0, x1) = (at(0).min(at(2)), at(0).max(at(2)));
-    let (y0, y1) = (at(1).min(at(3)), at(1).max(at(3)));
-    let (w, h) = (x1 - x0, y1 - y0);
-    let rotate = inherited(page, "/Rotate").map_or(0, |r| QPdfScalar::from(r).as_i64().rem_euclid(360));
-    Ok(match rotate {
-        90 => ([0.0, 1.0, -1.0, 0.0, x0 + w, y0], h, w),
-        180 => ([-1.0, 0.0, 0.0, -1.0, x0 + w, y0 + h], w, h),
-        270 => ([0.0, -1.0, 1.0, 0.0, x0, y0 + h], h, w),
-        _ => ([1.0, 0.0, 0.0, 1.0, x0, y0], w, h),
-    })
+    Ok([at(0).min(at(2)), at(1).min(at(3)), at(0).max(at(2)), at(1).max(at(3))])
+}
+
+/// How far the page is turned for display, clockwise: 0, 90, 180 or 270.
+pub(super) fn turn(page: &QPdfDictionary) -> i64 {
+    inherited(page, "/Rotate").map_or(0, |r| QPdfScalar::from(r).as_i64().rem_euclid(360))
 }
 
 pub(super) fn hex(bytes: &[u8]) -> String {

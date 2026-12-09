@@ -2,27 +2,15 @@
   import { convertImagesBatch, IMAGE_EXTENSIONS, type ConvertOptions, type ImageSize } from "../lib/api";
   import { t } from "../lib/i18n.svelte";
   import JobPanel from "../lib/JobPanel.svelte";
+  import SizeOptions from "../lib/SizeOptions.svelte";
 
   let format = $state<ConvertOptions["format"]>("Jpeg");
   let quality = $state(85);
-  let sizing = $state<"keep" | "longest" | "percent" | "exact">("keep");
-  let side = $state(1920);
-  let percent = $state(50);
-  let width = $state(800);
-  let height = $state(800);
-  let fill = $state(false);
+  let size = $state<ImageSize | null | "bad">(null);
   let limit = $state(false);
   let under = $state(1);
   let unit = $state<"KB" | "MB">("MB");
 
-  const whole = (n: number, max: number) => Number.isInteger(n) && n >= 1 && n <= max;
-  const size = $derived.by((): ImageSize | null | "bad" => {
-    if (sizing === "keep") return null;
-    if (sizing === "longest") return whole(side, 30000) ? { Longest: side } : "bad";
-    if (sizing === "percent") return whole(percent, 1000) ? { Percent: percent } : "bad";
-    if (!whole(width, 30000) || !whole(height, 30000)) return "bad";
-    return fill ? { Fill: { width, height } } : { Fit: { width, height } };
-  });
   const maxBytes = $derived(Math.round(under * (unit === "MB" ? 1024 * 1024 : 1024)));
   const limitOk = $derived(!limit || (Number.isFinite(under) && maxBytes >= 1024));
 </script>
@@ -55,30 +43,7 @@
     {/if}
   </div>
   <div class="row">
-    <label class="choice">
-      {t("Size")}
-      <select bind:value={sizing}>
-        <option value="keep">{t("Keep the size")}</option>
-        <option value="percent">{t("Percentage")}</option>
-        <option value="exact">{t("Width and height")}</option>
-        <option value="longest">{t("Longest side")}</option>
-      </select>
-    </label>
-    {#if sizing === "percent"}
-      <label class="choice"><input type="number" min="1" max="1000" bind:value={percent} aria-label={t("Percentage")} /> %</label>
-    {:else if sizing === "longest"}
-      <label class="choice"><input type="number" min="1" bind:value={side} aria-label={t("Longest side")} /> {t("pixels")}</label>
-    {:else if sizing === "exact"}
-      <span class="choice">
-        <input type="number" min="1" bind:value={width} aria-label={t("Width")} /> ×
-        <input type="number" min="1" bind:value={height} aria-label={t("Height")} /> {t("pixels")}
-      </span>
-      <select bind:value={fill} aria-label={t("How to fit")}>
-        <option value={false}>{t("Fit inside, keep the proportions")}</option>
-        <option value={true}>{t("Exactly this size, edges cut off")}</option>
-      </select>
-    {/if}
-    {#if size === "bad"}<span class="error" role="status">{t("Type a whole number, 1 or more.")}</span>{/if}
+    <SizeOptions bind:value={size} />
   </div>
   <div class="row">
     <label class="choice"><input type="checkbox" bind:checked={limit} /> {t("Keep each file under")}</label>

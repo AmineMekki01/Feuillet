@@ -50,6 +50,11 @@ export function pdfToImages(
   return invoke("pdf_to_images", { source, pages, dpi, format, outDir, stem, onProgress: channel });
 }
 
+/** Width and height of a picture in pixels, upright. */
+export function imageSize(path: string): Promise<[number, number]> {
+  return invoke("image_size", { path });
+}
+
 export const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "heic", "heif"];
 
 /** One file per entry of `parts` (0-based pages). Resolves to the paths written. */
@@ -78,6 +83,20 @@ export function protectBatch(sources: Source[], password: string, outDir: string
 
 export function unlockBatch(sources: Source[], outDir: string, onEvent: (e: JobEvent) => void) {
   return batch("unlock_batch", { sources, outDir }, onEvent);
+}
+
+/** One picture written to `out`: cropped, resized or converted. */
+export function convertImageTo(path: string, opts: ConvertOptions, out: string): Promise<void> {
+  return invoke("convert_image_to", { path, opts, out });
+}
+
+export type Paper = "A3" | "A4" | "A5" | "Letter" | "Legal";
+
+/** `area` is x, y, width, height as fractions of the page. `only_page` crops that page alone. */
+export type Reshape = { area: [number, number, number, number] | null; only_page: number | null; paper: Paper | null };
+
+export function reshapePdf(source: Source, how: Reshape, out: string): Promise<void> {
+  return invoke("reshape_pdf", { source, how, out });
 }
 
 /** What Remove hidden data takes out of a PDF. */

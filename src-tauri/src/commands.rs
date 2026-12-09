@@ -3,6 +3,7 @@ use crate::engine::assemble::PageRef;
 use crate::engine::batch::{run_batch, Done, JobEvent};
 use crate::engine::clean::{clean, What};
 use crate::engine::compress::{compress, compress_under, Level};
+use crate::engine::crop::{reshape, Reshape};
 use crate::engine::error::{Error, Result};
 use crate::engine::images::{
     convert_image, flatten_white, images_to_pdf as write_images_pdf, load_upright, ConvertOptions, OutFormat, PageSize,
@@ -74,6 +75,28 @@ pub async fn image_thumb(path: PathBuf, width: u32) -> Result<Response> {
         Ok(Response::new(to_jpeg(image::DynamicImage::ImageRgb8(small).into_rgba8(), 80)?))
     })
     .await
+}
+
+/// Width and height of a picture in pixels, as it is shown upright.
+#[tauri::command]
+pub async fn image_size(path: PathBuf) -> Result<(u32, u32)> {
+    blocking(move || {
+        let image = load_upright(&path)?;
+        Ok((image.width(), image.height()))
+    })
+    .await
+}
+
+/// One picture written to a chosen place: cropped, resized or converted.
+#[tauri::command]
+pub async fn convert_image_to(path: PathBuf, opts: ConvertOptions, out: PathBuf) -> Result<()> {
+    blocking(move || convert_image(&path, opts, &out)).await
+}
+
+/// Crops the pages of a PDF, brings them to a paper size, or both.
+#[tauri::command]
+pub async fn reshape_pdf(source: Source, how: Reshape, out: PathBuf) -> Result<()> {
+    blocking(move || reshape(&source, how, &out)).await
 }
 
 #[derive(Clone, serde::Serialize)]

@@ -1,6 +1,7 @@
 //! Tauri commands: thin wrappers that run engine functions off the main thread.
 use crate::engine::assemble::PageRef;
 use crate::engine::batch::{run_batch, Done, JobEvent};
+use crate::engine::clean::{clean, What};
 use crate::engine::compress::{compress, Level};
 use crate::engine::error::{Error, Result};
 use crate::engine::images::{
@@ -371,6 +372,21 @@ pub async fn protect_batch(
         run_batch(&sources, |s| &s.path, emit, |s| {
             let out = output_for(&s.path, &out_dir, "-protected", "pdf");
             protect(s, &password, &out)?;
+            Ok(Done::Wrote(out))
+        });
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn clean_batch(sources: Vec<Source>, what: What, out_dir: PathBuf, on_event: Channel<JobEvent>) -> Result<()> {
+    blocking(move || {
+        check_folder(&out_dir)?;
+        let emit = |e| drop(on_event.send(e));
+        run_batch(&sources, |s| &s.path, emit, |s| {
+            let out = output_for(&s.path, &out_dir, "-clean", "pdf");
+            clean(s, what, &out)?;
             Ok(Done::Wrote(out))
         });
         Ok(())

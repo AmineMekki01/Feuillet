@@ -249,6 +249,23 @@ export const fr: Record<string, string> = {
   "Forget it": "L'oublier",
   "Page": "Page",
 
+  // Remove hidden data
+  "Remove hidden data": "Données cachées",
+  "Remove them": "Les retirer",
+  "Take out the author's name, comments, bookmarks and attached files before you send a PDF.":
+    "Retirez le nom de l'auteur, les commentaires, les signets et les pièces jointes avant d'envoyer un PDF.",
+  "Document details": "Informations du document",
+  "title, author, software, dates, and where photos were taken": "titre, auteur, logiciel, dates et lieu de prise des photos",
+  "Comments": "Commentaires",
+  "notes and highlights; stamps and drawings stay, without their author's name":
+    "notes et surlignages ; les tampons et dessins restent, sans le nom de leur auteur",
+  "Bookmarks": "Signets",
+  "the outline shown beside the pages": "le plan affiché à côté des pages",
+  "Attached files and scripts": "Pièces jointes et scripts",
+  "files and small programs carried inside the PDF": "fichiers et petits programmes contenus dans le PDF",
+  "What you see on the pages does not change. Originals are kept; clean copies are saved next to them.":
+    "Ce que vous voyez sur les pages ne change pas. Les originaux sont conservés ; les copies nettoyées sont enregistrées à côté.",
+
   // Protect
   "Add password": "Ajouter le mot de passe",
   "Remove password": "Retirer le mot de passe",

@@ -1,5 +1,6 @@
 //! File work. Nothing in here knows about Tauri.
 pub mod assemble;
+pub mod clean;
 pub mod error;
 pub mod images;
 pub mod ocr;

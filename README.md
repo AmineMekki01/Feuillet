@@ -19,9 +19,10 @@ The app is in English and French, and follows the light or dark mode of your sys
 | Compress | Make PDFs smaller by shrinking the photos and scans inside them |
 | Make searchable (OCR) | Read the text in scanned PDFs so you can search, select and copy it |
 | Fill and sign | Type on a PDF, tick its boxes, add the date, and place a signature you draw or import. Feuillet can put the signature where the document asks for one, and remembers your name, address and other details so you fill them in one click. |
-| Redact | Black out names, bank details or any area of a PDF or image so they are gone from the file, by hand or found automatically. Zoom in to work on small print. |
+| Redact | Black out names, bank details or any area of a PDF or image so they are gone from the file, by hand or found automatically. The title and author are removed from a redacted PDF as well. Zoom in to work on small print. |
 | Watermark and numbers | Stamp a watermark or page numbers on every page |
 | Protect | Add a password, or remove one you know |
+| Remove hidden data | Take out the title, author, software and dates, comments, bookmarks, attached files and scripts, and where photos were taken, before you send a PDF |
 | Images to PDF | Put photos or scans into one PDF |
 | PDF to images | Save pages as PNG or JPEG |
 | Convert images | Change format (JPG, PNG, WebP) or size of many images at once. Reads iPhone photos (HEIC). |

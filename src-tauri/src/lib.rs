@@ -39,6 +39,7 @@ pub fn run() {
             commands::convert_images_batch,
             commands::protect_batch,
             commands::unlock_batch,
+            commands::clean_batch,
             commands::compress_batch,
             commands::stamp_batch,
             commands::sign_pdf,

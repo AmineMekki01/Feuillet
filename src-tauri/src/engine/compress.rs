@@ -77,6 +77,15 @@ pub fn compress(src: &Source, level: Level, out: &Path) -> Result<Outcome> {
 /// images inside form XObjects. (The qpdf crate cannot list all objects, so images are
 /// found by walking each page's resources.)
 pub fn for_each_image(pdf: &QPdf, visit: &mut dyn FnMut(QPdfStream)) -> Result<()> {
+    for_each_xobject(pdf, &mut |stream, image| {
+        if image {
+            visit(stream)
+        }
+    })
+}
+
+/// Like `for_each_image`, but form XObjects are visited too. The flag says "is an image".
+pub fn for_each_xobject(pdf: &QPdf, visit: &mut dyn FnMut(QPdfStream, bool)) -> Result<()> {
     let mut seen = HashSet::new();
     for page in pdf.get_pages()? {
         if let Some(resources) = inherited(&page, "/Resources") {
@@ -86,7 +95,7 @@ pub fn for_each_image(pdf: &QPdf, visit: &mut dyn FnMut(QPdfStream)) -> Result<(
     Ok(())
 }
 
-fn walk(resources: QPdfObject, seen: &mut HashSet<(u32, u32)>, visit: &mut dyn FnMut(QPdfStream)) {
+fn walk(resources: QPdfObject, seen: &mut HashSet<(u32, u32)>, visit: &mut dyn FnMut(QPdfStream, bool)) {
     let Some(xobjects) = dictionary(resources).and_then(|r| r.get("/XObject")).and_then(dictionary) else {
         return;
     };
@@ -99,8 +108,9 @@ fn walk(resources: QPdfObject, seen: &mut HashSet<(u32, u32)>, visit: &mut dyn F
         let stream = QPdfStream::from(object);
         let dict = stream.get_dictionary();
         match name(&dict, "/Subtype").as_deref() {
-            Some("/Image") => visit(stream),
+            Some("/Image") => visit(stream, true),
             Some("/Form") => {
+                visit(stream, false);
                 if let Some(inner) = dict.get("/Resources") {
                     walk(inner, seen, visit);
                 }
@@ -110,11 +120,11 @@ fn walk(resources: QPdfObject, seen: &mut HashSet<(u32, u32)>, visit: &mut dyn F
     }
 }
 
-fn dictionary(object: QPdfObject) -> Option<QPdfDictionary> {
+pub(super) fn dictionary(object: QPdfObject) -> Option<QPdfDictionary> {
     (object.get_type() == QPdfObjectType::Dictionary).then(|| QPdfDictionary::from(object))
 }
 
-fn name(dict: &QPdfDictionary, key: &str) -> Option<String> {
+pub(super) fn name(dict: &QPdfDictionary, key: &str) -> Option<String> {
     dict.get(key).filter(|v| v.get_type() == QPdfObjectType::Name).map(|v| v.as_name())
 }
 

@@ -14,6 +14,7 @@
   import Organize from "./tools/Organize.svelte";
   import PdfToImages from "./tools/PdfToImages.svelte";
   import Protect from "./tools/Protect.svelte";
+  import Clean from "./tools/Clean.svelte";
   import Redact from "./tools/Redact.svelte";
   import Sign from "./tools/Sign.svelte";
   import Split from "./tools/Split.svelte";
@@ -43,6 +44,7 @@
         { id: "compress", name: m("Compress"), blurb: m("Make PDFs smaller by shrinking their photos and scans."), accept: PDF, component: Compress },
         { id: "ocr", name: m("Make searchable (OCR)"), blurb: m("Read the text in scanned PDFs so you can search and copy it."), accept: PDF, component: Ocr },
         { id: "protect", name: m("Protect"), blurb: m("Add a password, or remove one you know."), accept: PDF, component: Protect },
+        { id: "clean", name: m("Remove hidden data"), blurb: m("Take out the author's name, comments, bookmarks and attached files before you send a PDF."), accept: PDF, component: Clean },
       ],
     },
     {

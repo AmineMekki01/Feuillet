@@ -66,6 +66,8 @@ pub fn redact(renderer: &Renderer, src: &Source, areas: &[Placement], out: &Path
         page.set("/Resources", resources);
         page.set("/Contents", pdf.new_stream(format!("q {vw:.3} 0 0 {vh:.3} 0 0 cm /Im0 Do Q")));
     }
+    // The title, the author and page previews can repeat what was just blacked out.
+    super::clean::strip_details(&pdf)?;
     // These hold a second copy of page text (for screen readers) and of form values.
     if let Some(root) = pdf.get_root() {
         for key in ["/StructTreeRoot", "/MarkInfo", "/AcroForm"] {
@@ -588,6 +590,22 @@ mod tests {
         assert!(page.get_pixel(200, 200).0[..3].iter().all(|&v| v > 225));
         let ink = (40..110).flat_map(|x| (285..305).map(move |y| (x, y))).filter(|&(x, y)| page.get_pixel(x, y).0[0] < 128).count();
         assert!(ink > 20, "the other line is still drawn");
+    }
+
+    #[test]
+    fn the_title_and_author_do_not_outlive_a_redaction() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = open(&letter(dir.path())).unwrap();
+        pdf.get_trailer().unwrap().set("/Info", pdf.parse_object("<< /Title (Account FR76 of Jean) >>").unwrap());
+        let titled = dir.path().join("titled.pdf");
+        pdf.writer().write(&titled).unwrap();
+        let src = Source::plain(&titled);
+        let r = test_renderer();
+        let areas = find(&r.page_chars(&src).unwrap(), &[Kind::Bank], &[]);
+        let out = dir.path().join("out.pdf");
+        redact(r, &src, &areas, &out).unwrap();
+        assert!(open(&src).unwrap().get_trailer().unwrap().has("/Info"));
+        assert!(!open(&Source::plain(&out)).unwrap().get_trailer().unwrap().has("/Info"));
     }
 
     #[test]

@@ -80,6 +80,13 @@ export function unlockBatch(sources: Source[], outDir: string, onEvent: (e: JobE
   return batch("unlock_batch", { sources, outDir }, onEvent);
 }
 
+/** What Remove hidden data takes out of a PDF. */
+export type HiddenData = { details: boolean; bookmarks: boolean; attachments: boolean; comments: boolean };
+
+export function cleanBatch(sources: Source[], what: HiddenData, outDir: string, onEvent: (e: JobEvent) => void) {
+  return batch("clean_batch", { sources, what, outDir }, onEvent);
+}
+
 export type ConvertOptions = { format: "Jpeg" | "Png" | "Webp"; quality: number; max_side: number | null };
 
 export function convertImagesBatch(images: string[], opts: ConvertOptions, outDir: string, onEvent: (e: JobEvent) => void) {

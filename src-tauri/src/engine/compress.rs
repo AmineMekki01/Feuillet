@@ -28,7 +28,13 @@ pub struct Outcome {
     pub bytes_in: u64,
     pub bytes_out: u64,
     pub written: bool,
+    /// A size was asked for and even the strongest setting stays above it.
+    pub missed: bool,
 }
+
+/// (JPEG quality, longest side) from barely visible to rough, for reaching a size.
+const LADDER: [(u8, u32); 9] =
+    [(85, 3000), (80, 2400), (72, 2000), (65, 1600), (55, 1300), (45, 1000), (38, 800), (30, 600), (25, 450)];
 
 impl Level {
     /// (JPEG quality, longest side in pixels)
@@ -44,20 +50,61 @@ impl Level {
 /// Writes `out` only if the result is smaller than the input. Otherwise `written` is
 /// false, `bytes_out == bytes_in`, and nothing is created.
 pub fn compress(src: &Source, level: Level, out: &Path) -> Result<Outcome> {
+    save_smaller(src, out, |tmp| shrink_to(src, level.settings(), tmp))
+}
+
+/// Like `compress`, with the gentlest setting that brings the file under `max_bytes`.
+/// If none does, the smallest result is written and `missed` is set. A file already
+/// under the size is left alone.
+// ponytail: every setting tried reads and recompresses the whole file again (four
+// times at most). Keeping decoded images between tries would cost a lot of memory.
+pub fn compress_under(src: &Source, max_bytes: u64, out: &Path) -> Result<Outcome> {
     let bytes_in = std::fs::metadata(&src.path)?.len();
+    if bytes_in <= max_bytes {
+        return Ok(Outcome { bytes_in, bytes_out: bytes_in, written: false, missed: false });
+    }
+    let mut outcome = save_smaller(src, out, |tmp| {
+        // Stronger settings give smaller files, so halving finds the first that fits.
+        let (mut gentle, mut rough) = (0, LADDER.len() - 1);
+        let mut last = None;
+        while gentle < rough {
+            let middle = (gentle + rough) / 2;
+            let size = shrink_to(src, LADDER[middle], tmp)?;
+            last = Some((middle, size));
+            if size <= max_bytes {
+                rough = middle;
+            } else {
+                gentle = middle + 1;
+            }
+        }
+        match last {
+            Some((step, size)) if step == gentle => Ok(size),
+            _ => shrink_to(src, LADDER[gentle], tmp),
+        }
+    })?;
+    outcome.missed = outcome.bytes_out > max_bytes;
+    Ok(outcome)
+}
+
+/// Writes `src` to `to` with its images recompressed, and returns the size written.
+fn shrink_to(src: &Source, (quality, max_side): (u8, u32), to: &Path) -> Result<u64> {
     let pdf = open(src)?;
-    let (quality, max_side) = level.settings();
     for_each_image(&pdf, &mut |image| {
         recompress(&pdf, &image, quality, max_side);
     })?;
+    let mut writer = pdf.writer();
+    writer.object_stream_mode(ObjectStreamMode::Generate).compress_streams(true);
+    writer.write(to)?;
+    Ok(std::fs::metadata(to)?.len())
+}
 
+/// Keeps what `write` produced only if it is smaller than the input.
+fn save_smaller(src: &Source, out: &Path, write: impl FnOnce(&Path) -> Result<u64>) -> Result<Outcome> {
+    let bytes_in = std::fs::metadata(&src.path)?.len();
     let mut bytes_out = bytes_in;
     let mut no_gain = false;
     let result = write_atomic(out, &[&src.path], |tmp| {
-        let mut writer = pdf.writer();
-        writer.object_stream_mode(ObjectStreamMode::Generate).compress_streams(true);
-        writer.write(tmp)?;
-        let size = std::fs::metadata(tmp)?.len();
+        let size = write(tmp)?;
         if size >= bytes_in {
             // Failing here makes write_atomic discard the temp file.
             no_gain = true;
@@ -67,8 +114,8 @@ pub fn compress(src: &Source, level: Level, out: &Path) -> Result<Outcome> {
         Ok(())
     });
     match result {
-        Ok(()) => Ok(Outcome { bytes_in, bytes_out, written: true }),
-        Err(_) if no_gain => Ok(Outcome { bytes_in, bytes_out: bytes_in, written: false }),
+        Ok(()) => Ok(Outcome { bytes_in, bytes_out, written: true, missed: false }),
+        Err(_) if no_gain => Ok(Outcome { bytes_in, bytes_out: bytes_in, written: false, missed: false }),
         Err(e) => Err(e),
     }
 }
@@ -283,6 +330,43 @@ mod tests {
         let light = compress(&src, Level::Light, &dir.path().join("light.pdf")).unwrap();
         let strong = compress(&src, Level::Strong, &dir.path().join("strong.pdf")).unwrap();
         assert!(strong.bytes_out < light.bytes_out, "{light:?} {strong:?}");
+    }
+
+    #[test]
+    fn a_size_is_reached_with_the_gentlest_setting_that_fits() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = Source::plain(fixture_with_jpeg(dir.path(), "a.pdf", 1500, 1000));
+        let light = compress(&src, Level::Light, &dir.path().join("light.pdf")).unwrap().bytes_out;
+        let strong = compress(&src, Level::Strong, &dir.path().join("strong.pdf")).unwrap().bytes_out;
+        let target = (light + strong) / 2;
+        let out = dir.path().join("out.pdf");
+        let done = compress_under(&src, target, &out).unwrap();
+        assert!(done.written && !done.missed, "{done:?}");
+        assert_eq!(done.bytes_out, fs::metadata(&out).unwrap().len());
+        assert!(done.bytes_out <= target && done.bytes_out > strong, "{done:?} target {target} strong {strong}");
+        // The next gentler setting would not have fitted.
+        let step = LADDER.iter().position(|&s| shrink_to(&src, s, &dir.path().join("t.pdf")).unwrap() == done.bytes_out).unwrap();
+        assert!(shrink_to(&src, LADDER[step - 1], &dir.path().join("t.pdf")).unwrap() > target);
+    }
+
+    #[test]
+    fn an_impossible_size_gives_the_smallest_file_and_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = Source::plain(fixture_with_jpeg(dir.path(), "a.pdf", 1200, 800));
+        let out = dir.path().join("out.pdf");
+        let done = compress_under(&src, 10, &out).unwrap();
+        assert!(done.written && done.missed, "{done:?}");
+        assert_eq!(done.bytes_out, shrink_to(&src, LADDER[LADDER.len() - 1], &dir.path().join("t.pdf")).unwrap());
+        assert_eq!(done.bytes_out, fs::metadata(&out).unwrap().len());
+    }
+
+    #[test]
+    fn a_file_already_under_the_size_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = Source::plain(fixture_with_jpeg(dir.path(), "a.pdf", 300, 200));
+        let out = dir.path().join("out.pdf");
+        let done = compress_under(&src, u64::MAX, &out).unwrap();
+        assert!(!done.written && !done.missed && !out.exists());
     }
 
     #[test]

@@ -8,6 +8,8 @@
 
   // Reasons the Rust side gives for skipping a file; listed so they get translated.
   m("Already as small as it gets");
+  m("Already under that size");
+  m("This is as small as it gets, still above the size you asked for");
 
   let {
     accept,
@@ -73,7 +75,7 @@
           const row = todo[e.index];
           if (e.type === "Started") Object.assign(row, { status: "working", note: undefined });
           else if (e.type === "Progress") row.note = e.note;
-          else if (e.type === "Finished") Object.assign(row, { status: "done", output: e.output, bytesIn: e.bytes_in, bytesOut: e.bytes_out });
+          else if (e.type === "Finished") Object.assign(row, { status: "done", output: e.output, bytesIn: e.bytes_in, bytesOut: e.bytes_out, note: e.note ?? undefined });
           else if (e.type === "Skipped") Object.assign(row, { status: "skipped", note: e.reason });
           else Object.assign(row, { status: "failed", error: e.error });
         },
@@ -117,6 +119,7 @@
                 <span class="soft">
                   {t("Saved as {name}", { name: fileName(row.output ?? "") })}{#if showSizes}{t(", {before} to {after}", { before: formatBytes(row.bytesIn ?? 0), after: formatBytes(row.bytesOut ?? 0) })}{percent(row)}{/if}
                 </span>
+                {#if row.note}<span class="error">{t(row.note)}</span>{/if}
               {:else if row.status === "working"}
                 <span class="soft">{row.note ?? t("Working…")}</span>
               {/if}

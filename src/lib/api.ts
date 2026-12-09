@@ -61,7 +61,7 @@ export function split(source: Source, parts: number[][], outDir: string, stem: s
 export type JobEvent =
   | { type: "Started"; index: number }
   | { type: "Progress"; index: number; note: string }
-  | { type: "Finished"; index: number; output: string; bytes_in: number; bytes_out: number }
+  | { type: "Finished"; index: number; output: string; bytes_in: number; bytes_out: number; note?: string | null }
   | { type: "Skipped"; index: number; reason: string }
   | { type: "Failed"; index: number; error: AppError };
 
@@ -87,7 +87,22 @@ export function cleanBatch(sources: Source[], what: HiddenData, outDir: string, 
   return batch("clean_batch", { sources, what, outDir }, onEvent);
 }
 
-export type ConvertOptions = { format: "Jpeg" | "Png" | "Webp"; quality: number; max_side: number | null };
+/** How large the written picture is. Fit keeps the proportions inside a box; Fill gives exactly that size. */
+export type ImageSize =
+  | { Longest: number }
+  | { Percent: number }
+  | { Fit: { width: number; height: number } }
+  | { Fill: { width: number; height: number } };
+
+export type ConvertOptions = {
+  format: "Jpeg" | "Png" | "Webp";
+  quality: number;
+  /** The part to keep: x, y, width, height as fractions of the picture. */
+  crop?: [number, number, number, number] | null;
+  size: ImageSize | null;
+  /** The file must not be larger than this many bytes. */
+  max_bytes: number | null;
+};
 
 export function convertImagesBatch(images: string[], opts: ConvertOptions, outDir: string, onEvent: (e: JobEvent) => void) {
   return batch("convert_images_batch", { images, opts, outDir }, onEvent);
@@ -183,8 +198,15 @@ export function redactImage(path: string, areas: Placement[], out: string): Prom
 
 export type CompressLevel = "Light" | "Balanced" | "Strong";
 
-export function compressBatch(sources: Source[], level: CompressLevel, outDir: string, onEvent: (e: JobEvent) => void) {
-  return batch("compress_batch", { sources, level, outDir }, onEvent);
+/** With `maxBytes`, the level is ignored: the gentlest setting that gets under that size is used. */
+export function compressBatch(
+  sources: Source[],
+  level: CompressLevel,
+  maxBytes: number | null,
+  outDir: string,
+  onEvent: (e: JobEvent) => void,
+) {
+  return batch("compress_batch", { sources, level, maxBytes, outDir }, onEvent);
 }
 
 export function formatBytes(bytes: number): string {

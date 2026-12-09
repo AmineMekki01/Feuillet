@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 #[serde(tag = "type")]
 pub enum JobEvent {
     Started { index: usize },
-    Finished { index: usize, output: PathBuf, bytes_in: u64, bytes_out: u64 },
+    /// `note` is something the user should know about a file that was written.
+    Finished { index: usize, output: PathBuf, bytes_in: u64, bytes_out: u64, note: Option<String> },
     /// Nothing was written, and that is fine (e.g. the file would not get smaller).
     Skipped { index: usize, reason: String },
     Failed { index: usize, error: Error },
@@ -16,6 +17,8 @@ pub enum JobEvent {
 /// What processing one file produced.
 pub enum Done {
     Wrote(PathBuf),
+    /// Written, with a remark (e.g. the size asked for could not be reached).
+    WroteBut(PathBuf, String),
     Skipped(String),
 }
 
@@ -30,10 +33,16 @@ pub fn run_batch<T>(
     let size = |p: &Path| p.metadata().map_or(0, |m| m.len());
     for (index, item) in items.iter().enumerate() {
         emit(JobEvent::Started { index });
+        let finished = |output: PathBuf, note| JobEvent::Finished {
+            index,
+            bytes_in: size(input(item)),
+            bytes_out: size(&output),
+            output,
+            note,
+        };
         emit(match one(item) {
-            Ok(Done::Wrote(output)) => {
-                JobEvent::Finished { index, bytes_in: size(input(item)), bytes_out: size(&output), output }
-            }
+            Ok(Done::Wrote(output)) => finished(output, None),
+            Ok(Done::WroteBut(output, note)) => finished(output, Some(note)),
             Ok(Done::Skipped(reason)) => JobEvent::Skipped { index, reason },
             Err(error) => JobEvent::Failed { index, error },
         });

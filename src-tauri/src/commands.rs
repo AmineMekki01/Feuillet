@@ -450,7 +450,7 @@ pub async fn compress_batch(
                 None => compress(s, level, &out)?,
             };
             Ok(match (done.written, done.missed) {
-                (true, true) => Done::WroteBut(out, "This is as small as it gets, still above the size you asked for".into()),
+                (true, true) => Done::WroteBut(out, "Still above the size you asked for. Only photos and scans are reduced, and these are as small as they go; the rest is text, drawings and fonts.".into()),
                 (true, false) => Done::Wrote(out),
                 (false, _) if max_bytes.is_some_and(|max| done.bytes_in <= max) => {
                     Done::Skipped("Already under that size".into())

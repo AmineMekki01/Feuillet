@@ -177,12 +177,15 @@
     width: 246px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 18px 12px 12px;
+    gap: 10px;
+    padding: 16px 12px 12px;
     background: var(--sheet);
     border-right: 1px solid var(--line);
     overflow-y: auto;
+    /* A scrollbar that appears in a short window must not squeeze the names onto two lines. */
+    scrollbar-width: thin;
   }
+  nav .group button { min-height: 32px; }
   nav button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 0 10px; }
   nav .brand { font: 30px/1.2 var(--serif); width: auto; align-self: start; }
   .group { display: grid; gap: 1px; }

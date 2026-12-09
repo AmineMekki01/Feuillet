@@ -48,7 +48,7 @@ export const fr: Record<string, string> = {
   "Save PDF": "Enregistrer le PDF",
   "Saved {name}": "{name} enregistré",
   "Saved as {name}": "Enregistré sous {name}",
-  ", {before} to {after}": ", de {before} à {after}",
+  "{before} to {after}{change}, saved as {name}": "De {before} à {after}{change}, enregistré sous {name}",
   "Done {done} of {total}": "{done} sur {total} terminés",
   ", {size} saved": ", {size} gagnés",
   "Enter password": "Saisir le mot de passe",
@@ -347,7 +347,8 @@ export const fr: Record<string, string> = {
   "Each file is compressed just enough to get under this size. Text stays sharp; only photos and scans get softer. Originals are kept.":
     "Chaque fichier est compressé juste assez pour passer sous cette taille. Le texte reste net ; seuls les photos et les scans perdent en finesse. Les originaux sont conservés.",
   "Already under that size": "Déjà sous cette taille",
-  "This is as small as it gets, still above the size you asked for": "Impossible de faire plus petit : la taille demandée n'est pas atteinte",
+  "Still above the size you asked for. Only photos and scans are reduced, and these are as small as they go; the rest is text, drawings and fonts.":
+    "Toujours au-dessus de la taille demandée. Seuls les photos et les scans sont réduits, et ils sont déjà au plus petit ; le reste est du texte, des dessins et des polices.",
   "Longest side": "Plus grand côté",
   "pixels": "pixels",
   "Photos come out upright. Originals are kept.": "Les photos sortent dans le bon sens. Les originaux sont conservés.",

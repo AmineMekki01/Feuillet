@@ -50,6 +50,11 @@ export function pdfToImages(
   return invoke("pdf_to_images", { source, pages, dpi, format, outDir, stem, onProgress: channel });
 }
 
+/** Width and height of a picture in pixels, upright. */
+export function imageSize(path: string): Promise<[number, number]> {
+  return invoke("image_size", { path });
+}
+
 export const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "heic", "heif"];
 
 /** One file per entry of `parts` (0-based pages). Resolves to the paths written. */
@@ -61,7 +66,7 @@ export function split(source: Source, parts: number[][], outDir: string, stem: s
 export type JobEvent =
   | { type: "Started"; index: number }
   | { type: "Progress"; index: number; note: string }
-  | { type: "Finished"; index: number; output: string; bytes_in: number; bytes_out: number }
+  | { type: "Finished"; index: number; output: string; bytes_in: number; bytes_out: number; note?: string | null }
   | { type: "Skipped"; index: number; reason: string }
   | { type: "Failed"; index: number; error: AppError };
 
@@ -80,6 +85,20 @@ export function unlockBatch(sources: Source[], outDir: string, onEvent: (e: JobE
   return batch("unlock_batch", { sources, outDir }, onEvent);
 }
 
+/** One picture written to `out`: cropped, resized or converted. */
+export function convertImageTo(path: string, opts: ConvertOptions, out: string): Promise<void> {
+  return invoke("convert_image_to", { path, opts, out });
+}
+
+export type Paper = "A3" | "A4" | "A5" | "Letter" | "Legal";
+
+/** `area` is x, y, width, height as fractions of the page. `only_page` crops that page alone. */
+export type Reshape = { area: [number, number, number, number] | null; only_page: number | null; paper: Paper | null };
+
+export function reshapePdf(source: Source, how: Reshape, out: string): Promise<void> {
+  return invoke("reshape_pdf", { source, how, out });
+}
+
 /** What Remove hidden data takes out of a PDF. */
 export type HiddenData = { details: boolean; bookmarks: boolean; attachments: boolean; comments: boolean };
 
@@ -87,7 +106,22 @@ export function cleanBatch(sources: Source[], what: HiddenData, outDir: string, 
   return batch("clean_batch", { sources, what, outDir }, onEvent);
 }
 
-export type ConvertOptions = { format: "Jpeg" | "Png" | "Webp"; quality: number; max_side: number | null };
+/** How large the written picture is. Fit keeps the proportions inside a box; Fill gives exactly that size. */
+export type ImageSize =
+  | { Longest: number }
+  | { Percent: number }
+  | { Fit: { width: number; height: number } }
+  | { Fill: { width: number; height: number } };
+
+export type ConvertOptions = {
+  format: "Jpeg" | "Png" | "Webp";
+  quality: number;
+  /** The part to keep: x, y, width, height as fractions of the picture. */
+  crop?: [number, number, number, number] | null;
+  size: ImageSize | null;
+  /** The file must not be larger than this many bytes. */
+  max_bytes: number | null;
+};
 
 export function convertImagesBatch(images: string[], opts: ConvertOptions, outDir: string, onEvent: (e: JobEvent) => void) {
   return batch("convert_images_batch", { images, opts, outDir }, onEvent);
@@ -183,8 +217,15 @@ export function redactImage(path: string, areas: Placement[], out: string): Prom
 
 export type CompressLevel = "Light" | "Balanced" | "Strong";
 
-export function compressBatch(sources: Source[], level: CompressLevel, outDir: string, onEvent: (e: JobEvent) => void) {
-  return batch("compress_batch", { sources, level, outDir }, onEvent);
+/** With `maxBytes`, the level is ignored: the gentlest setting that gets under that size is used. */
+export function compressBatch(
+  sources: Source[],
+  level: CompressLevel,
+  maxBytes: number | null,
+  outDir: string,
+  onEvent: (e: JobEvent) => void,
+) {
+  return batch("compress_batch", { sources, level, maxBytes, outDir }, onEvent);
 }
 
 export function formatBytes(bytes: number): string {

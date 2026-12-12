@@ -1,24 +1,33 @@
 <script lang="ts">
-  import { convertImagesBatch, IMAGE_EXTENSIONS, type ConvertOptions } from "../lib/api";
+  import { convertImagesBatch, IMAGE_EXTENSIONS, type ConvertOptions, type ImageSize } from "../lib/api";
   import { t } from "../lib/i18n.svelte";
   import JobPanel from "../lib/JobPanel.svelte";
+  import SizeOptions from "../lib/SizeOptions.svelte";
 
   let format = $state<ConvertOptions["format"]>("Jpeg");
   let quality = $state(85);
-  let resize = $state(false);
-  let side = $state(1920);
+  let size = $state<ImageSize | null | "bad">(null);
+  let limit = $state(false);
+  let under = $state(1);
+  let unit = $state<"KB" | "MB">("MB");
 
-  const sideOk = $derived(!resize || (Number.isInteger(side) && side >= 1));
+  const maxBytes = $derived(Math.round(under * (unit === "MB" ? 1024 * 1024 : 1024)));
+  const limitOk = $derived(!limit || (Number.isFinite(under) && maxBytes >= 1024));
 </script>
 
 <JobPanel
   accept={IMAGE_EXTENSIONS}
   label={t("images")}
   actionLabel={t("Convert")}
-  canRun={sideOk}
+  canRun={size !== "bad" && limitOk}
   showSizes
   run={(sources, outDir, onEvent) =>
-    convertImagesBatch(sources.map((s) => s.path), { format, quality, max_side: resize ? side : null }, outDir, onEvent)}
+    convertImagesBatch(
+      sources.map((s) => s.path),
+      { format, quality, size: size === "bad" ? null : size, max_bytes: limit ? maxBytes : null },
+      outDir,
+      onEvent,
+    )}
 >
   <div class="row">
     <fieldset class="row">
@@ -34,15 +43,23 @@
     {/if}
   </div>
   <div class="row">
-    <label class="choice"><input type="checkbox" bind:checked={resize} /> {t("Make smaller")}</label>
-    {#if resize}
-      <label class="choice">{t("Longest side")} <input type="number" min="1" bind:value={side} /> {t("pixels")}</label>
-      {#if !sideOk}<span class="error" role="status">{t("Type a whole number, 1 or more.")}</span>{/if}
+    <SizeOptions bind:value={size} />
+  </div>
+  <div class="row">
+    <label class="choice"><input type="checkbox" bind:checked={limit} /> {t("Keep each file under")}</label>
+    {#if limit}
+      <input type="number" min="0.1" step="0.1" bind:value={under} aria-label={t("Size")} />
+      <select bind:value={unit} aria-label={t("Unit")}><option>KB</option><option>MB</option></select>
+      {#if !limitOk}<span class="error" role="status">{t("Type a size of 1 KB or more.")}</span>{/if}
+      <span class="soft">
+        {format === "Jpeg" ? t("Quality is lowered first, then the picture is made smaller.") : t("The picture is made smaller until it fits.")}
+      </span>
     {/if}
+    <span class="grow"></span>
     <span class="soft">{t("Photos come out upright. Originals are kept.")}</span>
   </div>
 </JobPanel>
 
 <style>
-  input[type="number"] { width: 90px; }
+  input[type="number"] { width: 84px; }
 </style>

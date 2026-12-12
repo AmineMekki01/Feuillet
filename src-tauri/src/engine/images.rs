@@ -215,47 +215,170 @@ pub enum OutFormat {
     Webp,
 }
 
+/// The size of the picture that is written.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub enum Size {
+    /// Longest side limit in pixels. Never enlarges.
+    Longest(u32),
+    /// Percent of the original, 100 being unchanged.
+    Percent(u32),
+    /// As large as fits in this box, keeping the proportions. Never enlarges.
+    Fit { width: u32, height: u32 },
+    /// Exactly this size: scaled to cover it, with what sticks out cut off evenly.
+    Fill { width: u32, height: u32 },
+}
+
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub struct ConvertOptions {
     pub format: OutFormat,
     /// 1 to 100; used for JPEG only.
     pub quality: u8,
-    /// Longest side limit in pixels. Never enlarges.
-    pub max_side: Option<u32>,
+    /// The part to keep, as x, y, width, height in fractions of the upright picture.
+    #[serde(default)]
+    pub crop: Option<[f64; 4]>,
+    pub size: Option<Size>,
+    /// The file must not be larger than this.
+    pub max_bytes: Option<u64>,
 }
 
-/// Writes `src` as another format, upright, optionally scaled down.
+/// Below this JPEG quality a smaller picture looks better than a rougher one.
+const FLOOR_QUALITY: u8 = 60;
+
+/// Writes `src` as another format, upright, optionally cropped, scaled and kept under a size.
 pub fn convert_image(src: &Path, opts: ConvertOptions, out: &Path) -> Result<()> {
-    if opts.max_side == Some(0) {
-        return Err(Error::Other("Longest side must be at least 1 pixel".into()));
+    let mut image = load_upright(src)?;
+    if let Some([x, y, w, h]) = opts.crop {
+        if !(x >= 0.0 && y >= 0.0 && w > 0.0 && h > 0.0 && x + w <= 1.0001 && y + h <= 1.0001) {
+            return Err(Error::Other("The area to keep is outside the picture".into()));
+        }
+        let (iw, ih) = (image.width(), image.height());
+        let left = ((x * f64::from(iw)).round() as u32).min(iw - 1);
+        let top = ((y * f64::from(ih)).round() as u32).min(ih - 1);
+        let width = ((w * f64::from(iw)).round() as u32).clamp(1, iw - left);
+        let height = ((h * f64::from(ih)).round() as u32).clamp(1, ih - top);
+        image = image.crop_imm(left, top, width, height);
     }
-    let image = load_upright(src)?;
-    let image = match opts.max_side {
-        Some(side) if image.width().max(image.height()) > side => image.resize(side, side, FilterType::Lanczos3),
-        _ => image,
+    if let Some(size) = opts.size {
+        image = resized(image, size)?;
+    }
+    let quality = opts.quality.clamp(1, 100);
+    let bytes = match opts.max_bytes {
+        Some(max) => under(&image, opts.format, quality, max)?,
+        None => encode(&image, opts.format, quality)?,
     };
-    let failed = |e: image::ImageError| Error::Other(format!("Could not write the image: {e}"));
-    write_atomic(out, &[src], |tmp| {
-        let mut file = std::io::BufWriter::new(std::fs::File::create(tmp)?);
-        match opts.format {
-            // JPEG has no transparency: show the picture over white.
-            OutFormat::Jpeg => JpegEncoder::new_with_quality(&mut file, opts.quality.clamp(1, 100))
-                .encode_image(&flatten_white(&image))
-                .map_err(failed)?,
-            OutFormat::Png => image.write_to(&mut file, ImageFormat::Png).map_err(failed)?,
-            // ponytail: the image crate writes lossless WebP only, so WebP files are large;
-            // add the webp crate (libwebp) if lossy WebP is requested.
-            OutFormat::Webp => {
-                let eight_bit = if image.color().has_alpha() {
-                    DynamicImage::ImageRgba8(image.to_rgba8())
-                } else {
-                    DynamicImage::ImageRgb8(image.to_rgb8())
-                };
-                eight_bit.write_to(&mut file, ImageFormat::WebP).map_err(failed)?
+    write_atomic(out, &[src], |tmp| Ok(std::fs::write(tmp, &bytes)?))
+}
+
+/// The picture encoded in at most `max` bytes, as close to how it is as that allows:
+/// a JPEG first loses quality (down to a floor), then any format loses pixels.
+// ponytail: found by trying, about a dozen encodings for a picture that has to shrink.
+// Fine for photos; a size estimate would save time on very large batches.
+fn under(image: &DynamicImage, format: OutFormat, quality: u8, max: u64) -> Result<Vec<u8>> {
+    let fits = |bytes: &Vec<u8>| bytes.len() as u64 <= max;
+    let jpeg = matches!(format, OutFormat::Jpeg);
+    let floor = if jpeg { FLOOR_QUALITY.min(quality) } else { quality };
+    // The highest quality from the floor up that fits, for a picture that fits at the floor.
+    let best = |picture: &DynamicImage, at_floor: Vec<u8>| -> Result<Vec<u8>> {
+        let (mut low, mut high, mut kept) = (floor + 1, quality, at_floor);
+        while low <= high {
+            let middle = (low + high) / 2;
+            let tried = encode(picture, format, middle)?;
+            if fits(&tried) {
+                kept = tried;
+                low = middle + 1;
+            } else {
+                high = middle - 1;
             }
         }
-        Ok(std::io::Write::flush(&mut file)?)
+        Ok(kept)
+    };
+
+    let whole = encode(image, format, quality)?;
+    if fits(&whole) {
+        return Ok(whole);
+    }
+    let at_floor = if jpeg { encode(image, format, floor)? } else { whole };
+    if fits(&at_floor) {
+        return best(image, at_floor);
+    }
+    // Fewer pixels, always scaled from the picture itself so it is only resampled once.
+    // The first guess comes from the sizes (bytes go roughly with the pixel count); then
+    // the gap between the largest scale known to fit and the smallest known not to is halved.
+    let (mut fitting, mut too_big) = (0.0_f64, 1.0_f64);
+    let mut kept: Option<(DynamicImage, Vec<u8>)> = None;
+    let mut scale = (max as f64 / at_floor.len() as f64).sqrt() * 0.95;
+    for _ in 0..7 {
+        let side = |v: u32| ((f64::from(v) * scale).round() as u32).max(1);
+        let smaller = image.resize_exact(side(image.width()), side(image.height()), FilterType::Lanczos3);
+        let tried = encode(&smaller, format, floor)?;
+        if fits(&tried) {
+            fitting = scale;
+            kept = Some((smaller, tried));
+        } else {
+            too_big = scale;
+        }
+        if too_big - fitting < 0.03 && kept.is_some() {
+            break;
+        }
+        scale = (fitting + too_big) / 2.0;
+    }
+    match kept {
+        Some((picture, at_floor)) => best(&picture, at_floor),
+        None => Err(Error::Other("This picture cannot be made that small".into())),
+    }
+}
+
+fn resized(image: DynamicImage, size: Size) -> Result<DynamicImage> {
+    let (w, h) = (image.width(), image.height());
+    let positive = |values: &[u32]| match values.iter().all(|&v| (1..=30_000).contains(&v)) {
+        true => Ok(()),
+        false => Err(Error::Other("A size must be between 1 and 30000".into())),
+    };
+    Ok(match size {
+        Size::Longest(side) => {
+            positive(&[side])?;
+            if w.max(h) > side { image.resize(side, side, FilterType::Lanczos3) } else { image }
+        }
+        Size::Percent(percent) => {
+            if !(1..=1000).contains(&percent) {
+                return Err(Error::Other("The percentage must be between 1 and 1000".into()));
+            }
+            let side = |v: u32| ((u64::from(v) * u64::from(percent) + 50) / 100).max(1) as u32;
+            positive(&[side(w), side(h)])?;
+            if percent == 100 { image } else { image.resize_exact(side(w), side(h), FilterType::Lanczos3) }
+        }
+        Size::Fit { width, height } => {
+            positive(&[width, height])?;
+            if w > width || h > height { image.resize(width, height, FilterType::Lanczos3) } else { image }
+        }
+        Size::Fill { width, height } => {
+            positive(&[width, height])?;
+            image.resize_to_fill(width, height, FilterType::Lanczos3)
+        }
     })
+}
+
+fn encode(image: &DynamicImage, format: OutFormat, quality: u8) -> Result<Vec<u8>> {
+    let failed = |e: image::ImageError| Error::Other(format!("Could not write the image: {e}"));
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    match format {
+        // JPEG has no transparency: show the picture over white.
+        OutFormat::Jpeg => {
+            JpegEncoder::new_with_quality(&mut bytes, quality).encode_image(&flatten_white(image)).map_err(failed)?
+        }
+        OutFormat::Png => image.write_to(&mut bytes, ImageFormat::Png).map_err(failed)?,
+        // ponytail: the image crate writes lossless WebP only, so WebP files are large;
+        // add the webp crate (libwebp) if lossy WebP is requested.
+        OutFormat::Webp => {
+            let eight_bit = if image.color().has_alpha() {
+                DynamicImage::ImageRgba8(image.to_rgba8())
+            } else {
+                DynamicImage::ImageRgb8(image.to_rgb8())
+            };
+            eight_bit.write_to(&mut bytes, ImageFormat::WebP).map_err(failed)?
+        }
+    }
+    Ok(bytes.into_inner())
 }
 
 #[cfg(test)]
@@ -427,7 +550,7 @@ mod tests {
     }
 
     fn opts(format: OutFormat) -> ConvertOptions {
-        ConvertOptions { format, quality: 85, max_side: None }
+        ConvertOptions { format, quality: 85, crop: None, size: None, max_bytes: None }
     }
     fn format_of(path: &Path) -> Option<ImageFormat> {
         ImageReader::open(path).unwrap().with_guessed_format().unwrap().format()
@@ -484,7 +607,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let src = fixture_png(dir.path(), "a.png", 4000, 2000, [9, 9, 9, 255]);
         let out = dir.path().join("b.png");
-        convert_image(&src, ConvertOptions { max_side: Some(1000), ..opts(OutFormat::Png) }, &out).unwrap();
+        convert_image(&src, ConvertOptions { size: Some(Size::Longest(1000)), ..opts(OutFormat::Png) }, &out).unwrap();
         assert_eq!(image::image_dimensions(&out).unwrap(), (1000, 500));
     }
 
@@ -493,8 +616,110 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let src = fixture_png(dir.path(), "a.png", 400, 200, [9, 9, 9, 255]);
         let out = dir.path().join("b.png");
-        convert_image(&src, ConvertOptions { max_side: Some(1000), ..opts(OutFormat::Png) }, &out).unwrap();
+        convert_image(&src, ConvertOptions { size: Some(Size::Longest(1000)), ..opts(OutFormat::Png) }, &out).unwrap();
         assert_eq!(image::image_dimensions(&out).unwrap(), (400, 200));
+    }
+
+    fn sized(dir: &Path, from: (u32, u32), size: Size) -> (u32, u32) {
+        let src = fixture_png(dir, "sized.png", from.0, from.1, [9, 9, 9, 255]);
+        let out = dir.join("sized-out.png");
+        let _ = std::fs::remove_file(&out);
+        convert_image(&src, ConvertOptions { size: Some(size), ..opts(OutFormat::Png) }, &out).unwrap();
+        image::image_dimensions(&out).unwrap()
+    }
+
+    #[test]
+    fn a_picture_can_be_sized_by_percent_or_to_a_box() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        assert_eq!(sized(d, (400, 200), Size::Percent(50)), (200, 100));
+        assert_eq!(sized(d, (400, 200), Size::Percent(150)), (600, 300));
+        // Fit keeps the proportions and never enlarges; Fill gives exactly the size.
+        assert_eq!(sized(d, (1600, 800), Size::Fit { width: 800, height: 800 }), (800, 400));
+        assert_eq!(sized(d, (400, 200), Size::Fit { width: 800, height: 800 }), (400, 200));
+        assert_eq!(sized(d, (1600, 800), Size::Fill { width: 800, height: 800 }), (800, 800));
+        assert_eq!(sized(d, (400, 200), Size::Fill { width: 800, height: 800 }), (800, 800));
+        let src = fixture_png(d, "a.png", 10, 10, [9, 9, 9, 255]);
+        for bad in [Size::Percent(0), Size::Longest(0), Size::Fill { width: 0, height: 10 }, Size::Fit { width: 40_000, height: 10 }] {
+            let r = convert_image(&src, ConvertOptions { size: Some(bad), ..opts(OutFormat::Png) }, &d.join("bad.png"));
+            assert!(matches!(r, Err(Error::Other(_))), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn filling_a_size_cuts_the_sides_evenly() {
+        let dir = tempfile::tempdir().unwrap();
+        // 40 x 20: red, green over blue, yellow. A square from the middle has all four.
+        let src = fixture_jpeg_exif(dir.path(), "a.jpg", 1);
+        let out = dir.path().join("b.png");
+        let size = Some(Size::Fill { width: 20, height: 20 });
+        convert_image(&src, ConvertOptions { size, ..opts(OutFormat::Png) }, &out).unwrap();
+        let img = image::open(&out).unwrap().to_rgba8();
+        assert!(close(rgb(&img, 3, 3), RED) && close(rgb(&img, 16, 3), GREEN) && close(rgb(&img, 3, 16), BLUE));
+    }
+
+    #[test]
+    fn cropping_keeps_the_chosen_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = fixture_jpeg_exif(dir.path(), "a.jpg", 1);
+        let out = dir.path().join("b.png");
+        // The right half, top half: the green quarter.
+        convert_image(&src, ConvertOptions { crop: Some([0.5, 0.0, 0.5, 0.5]), ..opts(OutFormat::Png) }, &out).unwrap();
+        let img = image::open(&out).unwrap().to_rgba8();
+        assert_eq!((img.width(), img.height()), (20, 10));
+        assert!(close(rgb(&img, 3, 3), GREEN) && close(rgb(&img, 16, 6), GREEN));
+        // Cropping comes before sizing.
+        let both = ConvertOptions { crop: Some([0.5, 0.0, 0.5, 0.5]), size: Some(Size::Percent(200)), ..opts(OutFormat::Png) };
+        let big = dir.path().join("c.png");
+        convert_image(&src, both, &big).unwrap();
+        assert_eq!(image::image_dimensions(&big).unwrap(), (40, 20));
+        for bad in [[0.5, 0.0, 0.6, 0.5], [-0.1, 0.0, 0.5, 0.5], [0.0, 0.0, 0.0, 0.5]] {
+            let r = convert_image(&src, ConvertOptions { crop: Some(bad), ..opts(OutFormat::Png) }, &dir.path().join("bad.png"));
+            assert!(matches!(r, Err(Error::Other(_))), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_jpeg_is_kept_under_a_size_by_quality_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("n.jpg");
+        std::fs::write(&src, noisy_jpeg(600, 400)).unwrap();
+        let full = dir.path().join("full.jpg");
+        convert_image(&src, ConvertOptions { quality: 90, ..opts(OutFormat::Jpeg) }, &full).unwrap();
+        let full_size = std::fs::metadata(&full).unwrap().len();
+
+        // A little under: same pixels, lower quality.
+        let out = dir.path().join("a.jpg");
+        let max = full_size * 3 / 4;
+        convert_image(&src, ConvertOptions { quality: 90, max_bytes: Some(max), ..opts(OutFormat::Jpeg) }, &out).unwrap();
+        let size = std::fs::metadata(&out).unwrap().len();
+        assert!(size <= max && size > max * 8 / 10, "{size} of {max}");
+        assert_eq!(image::image_dimensions(&out).unwrap(), (600, 400));
+
+        // Far under: fewer pixels rather than a very rough picture.
+        let small = dir.path().join("b.jpg");
+        let max = full_size / 20;
+        convert_image(&src, ConvertOptions { quality: 90, max_bytes: Some(max), ..opts(OutFormat::Jpeg) }, &small).unwrap();
+        assert!(std::fs::metadata(&small).unwrap().len() <= max);
+        let (w, h) = image::image_dimensions(&small).unwrap();
+        assert!(w < 600 && (w * 2).abs_diff(h * 3) <= 3, "{w} x {h}");
+    }
+
+    #[test]
+    fn a_png_is_kept_under_a_size_by_getting_smaller() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("n.jpg");
+        std::fs::write(&src, noisy_jpeg(300, 200)).unwrap();
+        let out = dir.path().join("a.png");
+        convert_image(&src, ConvertOptions { max_bytes: Some(20_000), ..opts(OutFormat::Png) }, &out).unwrap();
+        assert!(std::fs::metadata(&out).unwrap().len() <= 20_000);
+        assert!(image::image_dimensions(&out).unwrap().0 < 300);
+        // A size already met changes nothing.
+        let same = dir.path().join("b.png");
+        convert_image(&src, ConvertOptions { max_bytes: Some(u64::MAX), ..opts(OutFormat::Png) }, &same).unwrap();
+        assert_eq!(image::image_dimensions(&same).unwrap(), (300, 200));
+        let r = convert_image(&src, ConvertOptions { max_bytes: Some(3), ..opts(OutFormat::Png) }, &dir.path().join("c.png"));
+        assert!(matches!(r, Err(Error::Other(_))) && !dir.path().join("c.png").exists());
     }
 
     #[test]

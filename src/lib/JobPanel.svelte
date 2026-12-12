@@ -8,6 +8,8 @@
 
   // Reasons the Rust side gives for skipping a file; listed so they get translated.
   m("Already as small as it gets");
+  m("Already under that size");
+  m("Still above the size you asked for. Only photos and scans are reduced, and these are as small as they go; the rest is text, drawings and fonts.");
 
   let {
     accept,
@@ -73,7 +75,7 @@
           const row = todo[e.index];
           if (e.type === "Started") Object.assign(row, { status: "working", note: undefined });
           else if (e.type === "Progress") row.note = e.note;
-          else if (e.type === "Finished") Object.assign(row, { status: "done", output: e.output, bytesIn: e.bytes_in, bytesOut: e.bytes_out });
+          else if (e.type === "Finished") Object.assign(row, { status: "done", output: e.output, bytesIn: e.bytes_in, bytesOut: e.bytes_out, note: e.note ?? undefined });
           else if (e.type === "Skipped") Object.assign(row, { status: "skipped", note: e.reason });
           else Object.assign(row, { status: "failed", error: e.error });
         },
@@ -115,8 +117,13 @@
                 <span class="soft">{t(row.note ?? "")}</span>
               {:else if row.status === "done"}
                 <span class="soft">
-                  {t("Saved as {name}", { name: fileName(row.output ?? "") })}{#if showSizes}{t(", {before} to {after}", { before: formatBytes(row.bytesIn ?? 0), after: formatBytes(row.bytesOut ?? 0) })}{percent(row)}{/if}
+                  {#if showSizes}
+                    {t("{before} to {after}{change}, saved as {name}", { before: formatBytes(row.bytesIn ?? 0), after: formatBytes(row.bytesOut ?? 0), change: percent(row), name: fileName(row.output ?? "") })}
+                  {:else}
+                    {t("Saved as {name}", { name: fileName(row.output ?? "") })}
+                  {/if}
                 </span>
+                {#if row.note}<span class="error wrap">{t(row.note)}</span>{/if}
               {:else if row.status === "working"}
                 <span class="soft">{row.note ?? t("Working…")}</span>
               {/if}
@@ -168,6 +175,7 @@
   li.failed .state { color: var(--danger); }
   .name { flex: 1; min-width: 0; display: grid; }
   .name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name > .wrap { white-space: normal; }
   .actions { display: grid; gap: 10px; }
   .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40ch; }
 </style>

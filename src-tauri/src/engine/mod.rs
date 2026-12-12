@@ -9,6 +9,7 @@ pub mod protect;
 pub mod redact;
 pub mod batch;
 pub mod compress;
+pub mod crop;
 pub mod render;
 pub mod sign;
 pub mod source;

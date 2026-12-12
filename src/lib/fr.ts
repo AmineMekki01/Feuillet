@@ -48,7 +48,7 @@ export const fr: Record<string, string> = {
   "Save PDF": "Enregistrer le PDF",
   "Saved {name}": "{name} enregistré",
   "Saved as {name}": "Enregistré sous {name}",
-  ", {before} to {after}": ", de {before} à {after}",
+  "{before} to {after}{change}, saved as {name}": "De {before} à {after}{change}, enregistré sous {name}",
   "Done {done} of {total}": "{done} sur {total} terminés",
   ", {size} saved": ", {size} gagnés",
   "Enter password": "Saisir le mot de passe",
@@ -249,6 +249,31 @@ export const fr: Record<string, string> = {
   "Forget it": "L'oublier",
   "Page": "Page",
 
+  // Crop and resize
+  "Crop and resize": "Rogner et taille",
+  "Keep part of a PDF's pages or of a picture, and bring it to the size you need.":
+    "Gardez une partie des pages d'un PDF ou d'une image, et mettez-la à la taille voulue.",
+  "Crop": "Rogner",
+  "Pull the corners, or drag on the page to draw the part to keep.": "Tirez les coins, ou tracez sur la page la partie à garder.",
+  "Page, drag to choose the part to keep": "Page, faites glisser pour choisir la partie à garder",
+  "The part that is kept, drag to move": "La partie gardée, faites glisser pour la déplacer",
+  "Square": "Carré",
+  "Kept part: {w} × {h} pixels": "Partie gardée : {w} × {h} pixels",
+  "Crop every page the same way": "Rogner toutes les pages de la même façon",
+  "Crop this page only": "Rogner cette page seulement",
+  "Keep the whole picture": "Garder toute l'image",
+  "Keep the whole page": "Garder toute la page",
+  "Page size": "Format de page",
+  "Keep as it is": "Ne pas changer",
+  "US Letter": "Letter (US)",
+  "US Legal": "Legal (US)",
+  "Every page is scaled to fit the paper and centred, upright or sideways as it is now.":
+    "Chaque page est mise à l'échelle du papier et centrée, en portrait ou en paysage comme elle l'est.",
+  "Saved as a new picture. The original is kept.": "Enregistrée comme nouvelle image. L'original est conservé.",
+  "Saved as a new PDF. What is cropped away is hidden, not deleted: use Redact for anything that must be gone.":
+    "Enregistré comme nouveau PDF. Ce qui est rogné est masqué, pas supprimé : utilisez Caviarder pour ce qui doit disparaître.",
+  "Save image": "Enregistrer l'image",
+
   // Remove hidden data
   "Remove hidden data": "Données cachées",
   "Remove them": "Les retirer",
@@ -283,7 +308,6 @@ export const fr: Record<string, string> = {
   "{images}, one page each": "{images}, une page chacune",
   "Drag to set the page order. Delete removes the selected images.":
     "Glissez pour fixer l'ordre des pages. Suppr retire les images sélectionnées.",
-  "Page size": "Format de page",
   "Same as each image": "Celui de chaque image",
 
   // PDF to images
@@ -306,7 +330,25 @@ export const fr: Record<string, string> = {
   "Convert": "Convertir",
   "Convert to": "Convertir en",
   "Lossless, so files can be large.": "Sans perte, donc les fichiers peuvent être lourds.",
-  "Make smaller": "Réduire la taille",
+  "Unit": "Unité",
+  "Keep the size": "Garder la taille",
+  "Percentage": "Pourcentage",
+  "Width and height": "Largeur et hauteur",
+  "Width": "Largeur",
+  "Height": "Hauteur",
+  "How to fit": "Ajustement",
+  "Fit inside, keep the proportions": "Tenir dedans, en gardant les proportions",
+  "Exactly this size, edges cut off": "Exactement cette taille, bords coupés",
+  "Keep each file under": "Garder chaque fichier sous",
+  "Type a size of 1 KB or more.": "Indiquez une taille d'au moins 1 Ko.",
+  "Quality is lowered first, then the picture is made smaller.": "La qualité est réduite d'abord, puis l'image est rétrécie.",
+  "The picture is made smaller until it fits.": "L'image est rétrécie jusqu'à tenir dans la taille.",
+  "Under a size": "Sous une taille",
+  "Each file is compressed just enough to get under this size. Text stays sharp; only photos and scans get softer. Originals are kept.":
+    "Chaque fichier est compressé juste assez pour passer sous cette taille. Le texte reste net ; seuls les photos et les scans perdent en finesse. Les originaux sont conservés.",
+  "Already under that size": "Déjà sous cette taille",
+  "Still above the size you asked for. Only photos and scans are reduced, and these are as small as they go; the rest is text, drawings and fonts.":
+    "Toujours au-dessus de la taille demandée. Seuls les photos et les scans sont réduits, et ils sont déjà au plus petit ; le reste est du texte, des dessins et des polices.",
   "Longest side": "Plus grand côté",
   "pixels": "pixels",
   "Photos come out upright. Originals are kept.": "Les photos sortent dans le bon sens. Les originaux sont conservés.",

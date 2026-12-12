@@ -2,7 +2,8 @@
 use crate::engine::assemble::PageRef;
 use crate::engine::batch::{run_batch, Done, JobEvent};
 use crate::engine::clean::{clean, What};
-use crate::engine::compress::{compress, Level};
+use crate::engine::compress::{compress, compress_under, Level};
+use crate::engine::crop::{reshape, Reshape};
 use crate::engine::error::{Error, Result};
 use crate::engine::images::{
     convert_image, flatten_white, images_to_pdf as write_images_pdf, load_upright, ConvertOptions, OutFormat, PageSize,
@@ -74,6 +75,28 @@ pub async fn image_thumb(path: PathBuf, width: u32) -> Result<Response> {
         Ok(Response::new(to_jpeg(image::DynamicImage::ImageRgb8(small).into_rgba8(), 80)?))
     })
     .await
+}
+
+/// Width and height of a picture in pixels, as it is shown upright.
+#[tauri::command]
+pub async fn image_size(path: PathBuf) -> Result<(u32, u32)> {
+    blocking(move || {
+        let image = load_upright(&path)?;
+        Ok((image.width(), image.height()))
+    })
+    .await
+}
+
+/// One picture written to a chosen place: cropped, resized or converted.
+#[tauri::command]
+pub async fn convert_image_to(path: PathBuf, opts: ConvertOptions, out: PathBuf) -> Result<()> {
+    blocking(move || convert_image(&path, opts, &out)).await
+}
+
+/// Crops the pages of a PDF, brings them to a paper size, or both.
+#[tauri::command]
+pub async fn reshape_pdf(source: Source, how: Reshape, out: PathBuf) -> Result<()> {
+    blocking(move || reshape(&source, how, &out)).await
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -413,6 +436,7 @@ pub async fn unlock_batch(sources: Vec<Source>, out_dir: PathBuf, on_event: Chan
 pub async fn compress_batch(
     sources: Vec<Source>,
     level: Level,
+    max_bytes: Option<u64>,
     out_dir: PathBuf,
     on_event: Channel<JobEvent>,
 ) -> Result<()> {
@@ -421,10 +445,17 @@ pub async fn compress_batch(
         let emit = |e| drop(on_event.send(e));
         run_batch(&sources, |s| &s.path, emit, |s| {
             let out = output_for(&s.path, &out_dir, "-compressed", "pdf");
-            Ok(if compress(s, level, &out)?.written {
-                Done::Wrote(out)
-            } else {
-                Done::Skipped("Already as small as it gets".into())
+            let done = match max_bytes {
+                Some(max) => compress_under(s, max, &out)?,
+                None => compress(s, level, &out)?,
+            };
+            Ok(match (done.written, done.missed) {
+                (true, true) => Done::WroteBut(out, "Still above the size you asked for. Only photos and scans are reduced, and these are as small as they go; the rest is text, drawings and fonts.".into()),
+                (true, false) => Done::Wrote(out),
+                (false, _) if max_bytes.is_some_and(|max| done.bytes_in <= max) => {
+                    Done::Skipped("Already under that size".into())
+                }
+                (false, _) => Done::Skipped("Already as small as it gets".into()),
             })
         });
         Ok(())

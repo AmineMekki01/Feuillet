@@ -8,6 +8,8 @@
     <rect class="sheet" x="6" y="12" width="20" height="26" /><rect class="sheet" x="14" y="8" width="20" height="26" /><rect class="sheet mark" x="22" y="14" width="20" height="26" />
   {:else if id === "split"}
     <rect class="sheet" x="6" y="10" width="15" height="28" /><rect class="sheet" x="27" y="10" width="15" height="28" /><path class="cut" d="M24 5v38" />
+  {:else if id === "crop"}
+    <rect class="sheet" x="6" y="6" width="36" height="36" /><rect class="mark" x="14" y="14" width="20" height="20" /><path class="stroke" d="M14 9v5H9M34 39v-5h5" />
   {:else if id === "compress"}
     <rect class="sheet" x="12" y="6" width="24" height="36" /><path class="stroke" d="M18 16l6 6 6-6M18 34l6-6 6 6" />
   {:else if id === "ocr"}
